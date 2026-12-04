@@ -70,8 +70,8 @@ twine upload dist/*
 npx wrangler pages deploy ./site --project-name pqtrace-watch
 ```
 
-### Option B: GitHub Pages
-Enable GitHub Pages on `main` -> `/site` (or copy `site/` to `gh-pages` branch). `site/index.html` loads `site/data.js` (`window.__LEADERBOARD_DATA__`) and `site/leaderboard.json` with zero external CDN dependencies.
+### Option B: GitHub Pages (Automated via `.github/workflows/pages.yml`)
+In **Settings → Pages → Build and deployment**, set **Source** to **GitHub Actions** (the [`.github/workflows/pages.yml`](.github/workflows/pages.yml) workflow deploys `./site` directly to `https://notnotdurgesh.github.io/pqtrace/`). `site/index.html` loads `site/data.js` (`window.__LEADERBOARD_DATA__`) and `site/leaderboard.json` with zero external CDN dependencies.
 
 ---
 
