@@ -1,0 +1,34 @@
+[package]
+name = "pqtrace-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+readme = "../../README.md"
+keywords.workspace = true
+categories.workspace = true
+description = "pqtrace CLI: runtime TLS PQC downgrade detector, wire prober, Docker audit runner, repo auto-fixer, offline demo, and CycloneDX 1.6 CBOM / SARIF exporter."
+
+[[bin]]
+name = "pqtrace"
+path = "src/main.rs"
+
+[dependencies]
+pqtrace-core = { version = "0.1.0", path = "../pqtrace-core" }
+pqtrace-probe = { version = "0.1.0", path = "../pqtrace-probe" }
+pqtrace-cbom = { version = "0.1.0", path = "../pqtrace-cbom" }
+pqtrace-server = { version = "0.1.0", path = "../pqtrace-server" }
+axum.workspace = true
+clap = { version = "4.5", features = ["derive", "env"] }
+comfy-table.workspace = true
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+toml.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+base64.workspace = true
+

@@ -1,0 +1,405 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>The State of Container PQC Downgrades — pqtrace Public Leaderboard</title>
+  <style>
+    :root {
+      --bg: #070b14;
+      --panel: #0f172a;
+      --panel-2: #111c33;
+      --border: #1e293b;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --blue: #3b82f6;
+      --green: #10b981;
+      --red: #ef4444;
+      --amber: #f59e0b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
+      background: radial-gradient(circle at top right, #111f3d 0%, var(--bg) 55%);
+      color: var(--text);
+      line-height: 1.55;
+    }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .container { max-width: 1280px; margin: 0 auto; padding: 28px 24px 64px; }
+    .hero {
+      padding: 28px 28px 24px;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      background: linear-gradient(135deg, rgba(59,130,246,0.14), rgba(16,185,129,0.06));
+      margin-bottom: 24px;
+    }
+    .tag {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(56,189,248,0.16);
+      color: var(--accent);
+      border: 1px solid rgba(56,189,248,0.35);
+      margin-bottom: 10px;
+    }
+    h1 { margin: 0 0 8px; font-size: 28px; line-height: 1.2; }
+    .subtitle { margin: 0 0 18px; color: var(--muted); max-width: 860px; font-size: 15px; }
+    .install-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 12px;
+      margin-top: 14px;
+    }
+    .cmd-box {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      background: #060a12;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+      overflow-x: auto;
+    }
+    .cmd-label { font-size: 11px; color: var(--muted); font-family: inherit; margin-bottom: 4px; display: block; }
+    button.copy-btn {
+      background: #1e293b;
+      color: var(--text);
+      border: 1px solid #334155;
+      border-radius: 6px;
+      padding: 5px 10px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    button.copy-btn:hover { background: var(--blue); border-color: var(--blue); }
+    .kpis {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 14px;
+      margin-bottom: 22px;
+    }
+    .kpi {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px 18px;
+    }
+    .kpi .lbl { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.7px; }
+    .kpi .num { font-size: 28px; font-weight: 800; margin-top: 4px; }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+      margin-bottom: 18px;
+    }
+    input[type="search"], select {
+      background: #060a12;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 8px 12px;
+      font-size: 13px;
+      outline: none;
+    }
+    input[type="search"] { flex: 1 1 260px; }
+    .pill-group { display: flex; gap: 6px; flex-wrap: wrap; }
+    .filter-pill {
+      background: #0b1220;
+      color: var(--muted);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 6px 12px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .filter-pill.active { background: var(--blue); color: #fff; border-color: var(--blue); }
+    .table-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      margin-bottom: 28px;
+    }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 10px 14px; border-bottom: 1px solid var(--border); text-align: left; }
+    th {
+      background: #0c1324;
+      color: var(--muted);
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+    }
+    tr:hover td { background: rgba(56,189,248,0.04); }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+    }
+    .badge.safe { background: rgba(16,185,129,0.16); color: #6ee7b7; }
+    .badge.down { background: rgba(239,68,68,0.18); color: #fca5a5; }
+    .badge.warn { background: rgba(245,158,11,0.16); color: #fcd34d; }
+    code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
+    .pilot {
+      background: linear-gradient(135deg, #0f172a, #172554);
+      border: 1px solid #1e3a8a;
+      border-radius: 12px;
+      padding: 24px;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 20px;
+      align-items: center;
+    }
+    .pilot h2 { margin: 0 0 8px; font-size: 20px; }
+    .pilot p { margin: 0 0 12px; color: #cbd5e1; font-size: 14px; }
+    .pilot ul { margin: 0; padding-left: 18px; color: #cbd5e1; font-size: 13px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <section class="hero">
+      <span class="tag">NSA PP-26-4956 &amp; RFC 10024 Empirical Benchmark</span>
+      <h1>The State of Container PQC Downgrades</h1>
+      <p class="subtitle">
+        Live wire-level measurements captured with <code>pqtrace docker-audit</code> across official Docker Hub base images connecting to major AI &amp; cloud APIs. Spot which containers silently downgrade <code>X25519MLKEM768</code> to bare <code>X25519</code> without logging a warning.
+      </p>
+      <div class="install-grid">
+        <div>
+          <span class="cmd-label">Linux / macOS Installer</span>
+          <div class="cmd-box">
+            <code id="cmd-sh">curl -LsSf https://github.com/notnotdurgesh/pqtrace/releases/latest/download/pqtrace-installer.sh | sh</code>
+            <button class="copy-btn" onclick="copyText('cmd-sh', this)">Copy</button>
+          </div>
+        </div>
+        <div>
+          <span class="cmd-label">Windows PowerShell Installer</span>
+          <div class="cmd-box">
+            <code id="cmd-ps">irm https://github.com/notnotdurgesh/pqtrace/releases/latest/download/pqtrace-installer.ps1 | iex</code>
+            <button class="copy-btn" onclick="copyText('cmd-ps', this)">Copy</button>
+          </div>
+        </div>
+        <div>
+          <span class="cmd-label">Instant Offline Demo &amp; Repo Auto-Fix</span>
+          <div class="cmd-box">
+            <code id="cmd-demo">cargo install pqtrace-cli && pqtrace demo && pqtrace fix-repo . --diff</code>
+            <button class="copy-btn" onclick="copyText('cmd-demo', this)">Copy</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="kpis">
+      <div class="kpi"><div class="lbl">Container × API Pairs</div><div class="num" id="kpi-total">0</div></div>
+      <div class="kpi"><div class="lbl">Quantum-Safe (X25519MLKEM768)</div><div class="num" id="kpi-safe" style="color:var(--green)">0</div></div>
+      <div class="kpi"><div class="lbl">Silent Client Downgrades</div><div class="num" id="kpi-down" style="color:var(--red)">0</div></div>
+      <div class="kpi"><div class="lbl">Priority #1 ECC Exits</div><div class="num" id="kpi-ecc" style="color:var(--amber)">0</div></div>
+      <div class="kpi"><div class="lbl">Unique Images Audited</div><div class="num" id="kpi-imgs" style="color:var(--accent)">0</div></div>
+    </section>
+
+    <section class="controls">
+      <input type="search" id="search-input" placeholder="Search image or API (e.g. node:20-slim, api.openai.com, golang:1.24)..." oninput="renderTable()" />
+      <select id="group-filter" onchange="renderTable()">
+        <option value="ALL">All NamedGroups</option>
+        <option value="X25519MLKEM768">X25519MLKEM768 (Safe)</option>
+        <option value="X25519">X25519 (Priority #1 ECC)</option>
+        <option value="X25519Kyber768Draft00">X25519Kyber768Draft00 (Legacy Draft)</option>
+        <option value="secp256r1">secp256r1 (P-256)</option>
+      </select>
+      <div class="pill-group">
+        <button class="filter-pill active" onclick="setStatusFilter('ALL', this)">All</button>
+        <button class="filter-pill" onclick="setStatusFilter('SilentClientDowngrade', this)">Silent Downgrades</button>
+        <button class="filter-pill" onclick="setStatusFilter('Priority1EccExit', this)">Priority #1 ECC</button>
+        <button class="filter-pill" onclick="setStatusFilter('QuantumSafe', this)">Quantum-Safe</button>
+      </div>
+    </section>
+
+    <section class="table-card">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Base Image</th>
+              <th>Target API</th>
+              <th>Negotiated Group</th>
+              <th>Remote PQC</th>
+              <th>Status</th>
+              <th>1-Click Dockerfile Fix</th>
+            </tr>
+          </thead>
+          <tbody id="lb-body">
+            <tr><td colspan="6" style="color:var(--muted)">Loading benchmark dataset...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="pilot">
+      <div>
+        <span class="tag">Enterprise Control Plane Pilot</span>
+        <h2>Deploy Multi-Cluster Kubernetes eBPF Observability</h2>
+        <p>
+          Continuously inventory outbound TLS handshakes, HTTP/2 JWT headers, and CycloneDX 1.6 CBOM drift across every pod via zero-instrumentation Linux Aya eBPF.
+        </p>
+        <ul>
+          <li>Least-privilege DaemonSet (<code>CAP_BPF</code>, <code>CAP_NET_ADMIN</code>, <code>CAP_PERFMON</code>)</li>
+          <li>Automated Dockerfile &amp; AWS ALB/CloudFront Terraform PRs via <code>pqtrace fix-repo</code></li>
+          <li>Drop-in RFC 9964 dual-signing SDKs (<code>@pqtrace/jwt-bridge</code> &amp; <code>pqtrace-jwt</code>)</li>
+        </ul>
+        <p style="margin-top:12px;">
+          <strong>Request an Enterprise Pilot:</strong>
+          <a id="pilot-contact-link" href="mailto:durgesh.coco@gmail.com?subject=pqtrace%20Enterprise%20Pilot">durgesh.coco@gmail.com</a>
+          &nbsp;&middot;&nbsp;
+          <a id="repo-link" href="https://github.com/notnotdurgesh/pqtrace" target="_blank" rel="noopener">GitHub Repository</a>
+        </p>
+      </div>
+      <div>
+        <span class="cmd-label">Deploy via Helm Chart (<code>charts/pqtrace-agent</code>)</span>
+        <div class="cmd-box" style="margin-bottom:10px;">
+          <code id="cmd-helm">helm install pqtrace ./charts/pqtrace-agent --namespace pqtrace-system --create-namespace</code>
+          <button class="copy-btn" onclick="copyText('cmd-helm', this)">Copy</button>
+        </div>
+        <span class="cmd-label">Start Local Control Plane Dashboard</span>
+        <div class="cmd-box">
+          <code id="cmd-srv">pqtrace server --port 8080 --db pqtrace.db</code>
+          <button class="copy-btn" onclick="copyText('cmd-srv', this)">Copy</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script src="./data.js"></script>
+  <script>
+    let ALL_ROWS = [];
+    let STATUS_FILTER = "ALL";
+
+    function esc(v) {
+      return String(v ?? "").replace(/[&<>"']/g, c => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[c]));
+    }
+
+    function copyText(id, btn) {
+      const txt = document.getElementById(id).textContent;
+      navigator.clipboard.writeText(txt).then(() => {
+        const orig = btn.textContent;
+        btn.textContent = "Copied!";
+        setTimeout(() => btn.textContent = orig, 1400);
+      });
+    }
+
+    function copyRaw(txt, btn) {
+      navigator.clipboard.writeText(txt).then(() => {
+        const orig = btn.textContent;
+        btn.textContent = "Copied!";
+        setTimeout(() => btn.textContent = orig, 1400);
+      });
+    }
+
+    function setStatusFilter(val, btn) {
+      STATUS_FILTER = val;
+      document.querySelectorAll(".filter-pill").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      renderTable();
+    }
+
+    function dockerfileSnippet(image, verdict) {
+      if (verdict !== "SilentClientDowngrade") return null;
+      const low = image.toLowerCase();
+      if (low.startsWith("node:18") || low.startsWith("node:20")) return "FROM node:22.20-slim";
+      if (low.startsWith("python:3.11") || low.startsWith("python:3.12")) return "FROM python:3.13-slim";
+      if (low.startsWith("golang:1.22") || low.startsWith("golang:1.23")) return "FROM golang:1.24-alpine";
+      if (low.startsWith("ubuntu:22.04")) return "FROM ubuntu:24.04";
+      if (low.startsWith("debian:bookworm") || low.startsWith("debian:bullseye")) return "FROM debian:trixie-slim";
+      if (low.startsWith("alpine:3.19") || low.startsWith("alpine:3.20")) return "FROM alpine:3.24";
+      return "RUN apt-get update && apt-get install -y openssl (>=3.5)";
+    }
+
+    function renderTable() {
+      const q = document.getElementById("search-input").value.trim().toLowerCase();
+      const grp = document.getElementById("group-filter").value;
+
+      const filtered = ALL_ROWS.filter(r => {
+        if (STATUS_FILTER !== "ALL" && r.verdict !== STATUS_FILTER) return false;
+        if (grp !== "ALL" && r.negotiated_group !== grp) return false;
+        if (q && !(`${r.image} ${r.target} ${r.negotiated_group} ${r.verdict}`).toLowerCase().includes(q)) return false;
+        return true;
+      });
+
+      const body = document.getElementById("lb-body");
+      if (!filtered.length) {
+        body.innerHTML = '<tr><td colspan="6" style="color:var(--muted)">No matching container/API pairs.</td></tr>';
+        return;
+      }
+
+      body.innerHTML = filtered.slice(0, 750).map((r, idx) => {
+        const badge = r.verdict === "QuantumSafe"
+          ? '<span class="badge safe">QuantumSafe</span>'
+          : r.verdict === "SilentClientDowngrade"
+          ? '<span class="badge down">SilentClientDowngrade</span>'
+          : `<span class="badge warn">${esc(r.verdict)}</span>`;
+
+        const snip = dockerfileSnippet(r.image, r.verdict);
+        const fixHtml = snip
+          ? `<div style="display:flex;align-items:center;gap:8px;justify-content:space-between;"><code>${esc(snip)}</code><button class="copy-btn" onclick="copyRaw('${esc(snip)}', this)">Copy</button></div>`
+          : `<span style="color:var(--muted)">${esc(r.error || (r.verdict === "QuantumSafe" ? "No action needed" : r.remediation || "-"))}</span>`;
+
+        return `
+          <tr>
+            <td><code>${esc(r.image)}</code></td>
+            <td><code>${esc(r.target)}</code></td>
+            <td><code>${esc(r.negotiated_group)}</code></td>
+            <td>${r.remote_supports_pqc ? "YES" : "NO"}</td>
+            <td>${badge}</td>
+            <td>${fixHtml}</td>
+          </tr>`;
+      }).join("");
+    }
+
+    async function loadDataset() {
+      if (Array.isArray(window.__LEADERBOARD_DATA__)) {
+        ALL_ROWS = window.__LEADERBOARD_DATA__;
+      } else {
+        try {
+          const resp = await fetch("./leaderboard.json");
+          ALL_ROWS = await resp.json();
+        } catch (e) {
+          ALL_ROWS = [];
+        }
+      }
+
+      const safe = ALL_ROWS.filter(r => r.verdict === "QuantumSafe").length;
+      const down = ALL_ROWS.filter(r => r.verdict === "SilentClientDowngrade").length;
+      const ecc = ALL_ROWS.filter(r => r.verdict === "Priority1EccExit").length;
+      const imgs = new Set(ALL_ROWS.map(r => r.image)).size;
+
+      document.getElementById("kpi-total").textContent = ALL_ROWS.length;
+      document.getElementById("kpi-safe").textContent = safe;
+      document.getElementById("kpi-down").textContent = down;
+      document.getElementById("kpi-ecc").textContent = ecc;
+      document.getElementById("kpi-imgs").textContent = imgs;
+      renderTable();
+    }
+
+    loadDataset();
+  </script>
+</body>
+</html>

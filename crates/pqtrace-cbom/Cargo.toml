@@ -1,0 +1,18 @@
+[package]
+name = "pqtrace-cbom"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+readme = "../../README.md"
+keywords.workspace = true
+categories.workspace = true
+description = "CycloneDX 1.6 CBOM, GitHub SARIF v2.1.0, and Prometheus exporters for pqtrace."
+
+[dependencies]
+pqtrace-core = { version = "0.1.0", path = "../pqtrace-core" }
+chrono.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+uuid.workspace = true

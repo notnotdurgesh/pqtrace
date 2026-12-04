@@ -1,0 +1,20 @@
+# Linux Aya eBPF Builder Container
+# Build: docker build -f Dockerfile.ebpf -t pqtrace-ebpf-builder .
+FROM rust:bookworm
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    curl zstd clang llvm libelf-dev pkg-config && \
+    rm -rf /var/lib/apt/lists/*
+
+RUN rustup toolchain install nightly --component rust-src && \
+    ARCH="$(uname -m)" && \
+    curl -fsSL "https://github.com/aya-rs/bpf-linker/releases/latest/download/bpf-linker-${ARCH}-unknown-linux-musl.tar.zst" \
+      | tar --zstd -xf - -C /usr/local/bin && \
+    chmod +x /usr/local/bin/bpf-linker
+
+WORKDIR /src
+COPY Cargo.toml ./
+COPY crates/pqtrace-ebpf-common ./crates/pqtrace-ebpf-common
+COPY crates/pqtrace-ebpf ./crates/pqtrace-ebpf
+
+CMD ["cargo", "+nightly", "build", "--release", "--manifest-path", "crates/pqtrace-ebpf/Cargo.toml", "--target", "bpfel-unknown-none", "-Z", "build-std=core"]

@@ -1,0 +1,23 @@
+[package]
+name = "pqtrace-probe"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+readme = "../../README.md"
+keywords.workspace = true
+categories.workspace = true
+description = "Zero-C-dependency RFC 10024 wire TLS PQC capability prober with 24h SNI cache and optional full-tls rustls-aws-lc-rs backend."
+
+[features]
+default = []
+# Opt-in full rustls + aws-lc-rs TLS engine (requires CMake/NASM when compiling aws-lc-sys on Windows)
+full-tls = ["dep:rustls"]
+
+[dependencies]
+pqtrace-core = { version = "0.1.0", path = "../pqtrace-core" }
+serde.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+rustls = { version = "0.23", optional = true, default-features = false, features = ["std", "tls12", "aws-lc-rs"] }

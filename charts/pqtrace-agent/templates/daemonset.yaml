@@ -1,0 +1,80 @@
+{{- if .Values.agent.enabled }}
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: {{ include "pqtrace-agent.fullname" . }}
+  labels:
+    {{- include "pqtrace-agent.labels" . | nindent 4 }}
+    app.kubernetes.io/component: ebpf-agent
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ include "pqtrace-agent.name" . }}
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/component: ebpf-agent
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: {{ include "pqtrace-agent.name" . }}
+        app.kubernetes.io/instance: {{ .Release.Name }}
+        app.kubernetes.io/component: ebpf-agent
+    spec:
+      serviceAccountName: {{ include "pqtrace-agent.fullname" . }}
+      hostNetwork: true
+      hostPID: true
+      dnsPolicy: ClusterFirstWithHostNet
+      {{- with .Values.agent.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.agent.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: pqtrace-agent
+          image: "{{ .Values.agent.image.repository }}:{{ .Values.agent.image.tag }}"
+          imagePullPolicy: {{ .Values.agent.image.pullPolicy }}
+          args:
+            - scan
+            - --iface
+            - {{ .Values.agent.iface | quote }}
+            - --ebpf-obj
+            - {{ .Values.agent.ebpfObjectPath | quote }}
+          env:
+            - name: PQTRACE_ENDPOINT
+              value: "http://{{ include "pqtrace-agent.fullname" . }}-server:{{ .Values.server.service.port }}"
+            - name: PQTRACE_CLUSTER
+              value: {{ .Values.clusterName | quote }}
+            - name: PQTRACE_NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+          securityContext:
+            {{- toYaml .Values.agent.securityContext | nindent 12 }}
+          resources:
+            {{- toYaml .Values.agent.resources | nindent 12 }}
+          volumeMounts:
+            - name: sys-fs-bpf
+              mountPath: /sys/fs/bpf
+              readOnly: true
+            - name: sys-kernel-debug
+              mountPath: /sys/kernel/debug
+              readOnly: true
+            - name: proc-host
+              mountPath: /proc
+              readOnly: true
+      volumes:
+        - name: sys-fs-bpf
+          hostPath:
+            path: /sys/fs/bpf
+            type: DirectoryOrCreate
+        - name: sys-kernel-debug
+          hostPath:
+            path: /sys/kernel/debug
+            type: Directory
+        - name: proc-host
+          hostPath:
+            path: /proc
+            type: Directory
+{{- end }}

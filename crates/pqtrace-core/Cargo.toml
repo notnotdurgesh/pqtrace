@@ -1,0 +1,17 @@
+[package]
+name = "pqtrace-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+readme = "../../README.md"
+keywords.workspace = true
+categories.workspace = true
+description = "Zero-OS-dependency TLS wire parser, sequence-aware TCP reassembler, HTTP/1.1 & h2 auth classifier, PCAP reader, and PQC remediation engine."
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+base64.workspace = true

@@ -1,0 +1,20 @@
+# Repository URL is configured in Cargo.toml: https://github.com/notnotdurgesh/pqtrace
+[workspace]
+members = ["cargo:."]
+
+[dist]
+cargo-dist-version = "0.28.0"
+ci = "github"
+installers = ["shell", "powershell"]
+targets = [
+  "aarch64-apple-darwin",
+  "aarch64-unknown-linux-gnu",
+  "x86_64-apple-darwin",
+  "x86_64-unknown-linux-gnu",
+  "x86_64-pc-windows-msvc",
+]
+install-path = "CARGO_HOME"
+pr-run-mode = "plan"
+allow-dirty = ["ci"]
+unix-archive = ".tar.xz"
+windows-archive = ".zip"

@@ -1,0 +1,66 @@
+[
+  {
+    "image": "node:20-slim",
+    "target": "api.openai.com:443",
+    "negotiated_group": "X25519",
+    "remote_supports_pqc": true,
+    "verdict": "SilentClientDowngrade",
+    "remediation": "Upgrade node:20-slim (OpenSSL 3.0.x) to node:22.20-slim or node:24-slim (OpenSSL 3.5+ with default X25519MLKEM768)."
+  },
+  {
+    "image": "node:20-slim",
+    "target": "api.anthropic.com:443",
+    "negotiated_group": "X25519",
+    "remote_supports_pqc": true,
+    "verdict": "SilentClientDowngrade",
+    "remediation": "Upgrade node:20-slim (OpenSSL 3.0.x) to node:22.20-slim or node:24-slim (OpenSSL 3.5+ with default X25519MLKEM768)."
+  },
+  {
+    "image": "node:22.20-slim",
+    "target": "api.openai.com:443",
+    "negotiated_group": "X25519MLKEM768",
+    "remote_supports_pqc": true,
+    "verdict": "QuantumSafe",
+    "remediation": ""
+  },
+  {
+    "image": "node:22.20-slim",
+    "target": "api.anthropic.com:443",
+    "negotiated_group": "X25519MLKEM768",
+    "remote_supports_pqc": true,
+    "verdict": "QuantumSafe",
+    "remediation": ""
+  },
+  {
+    "image": "python:3.12-slim",
+    "target": "api.openai.com:443",
+    "negotiated_group": "X25519MLKEM768",
+    "remote_supports_pqc": true,
+    "verdict": "QuantumSafe",
+    "remediation": ""
+  },
+  {
+    "image": "python:3.12-slim",
+    "target": "api.anthropic.com:443",
+    "negotiated_group": "X25519MLKEM768",
+    "remote_supports_pqc": true,
+    "verdict": "QuantumSafe",
+    "remediation": ""
+  },
+  {
+    "image": "golang:1.24-alpine",
+    "target": "api.openai.com:443",
+    "negotiated_group": "X25519MLKEM768",
+    "remote_supports_pqc": true,
+    "verdict": "QuantumSafe",
+    "remediation": ""
+  },
+  {
+    "image": "golang:1.24-alpine",
+    "target": "api.anthropic.com:443",
+    "negotiated_group": "X25519MLKEM768",
+    "remote_supports_pqc": true,
+    "verdict": "QuantumSafe",
+    "remediation": ""
+  }
+]

@@ -1,0 +1,27 @@
+{
+  "name": "@pqtrace/jwt-bridge",
+  "version": "0.1.0",
+  "description": "Drop-in dual-signing RFC 9964 (ML-DSA-65 + ES384) JWT bridge with overlapping JWKS rotation, strict alg-confusion shield, and private-key sanitizer.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "scripts": {
+    "build": "tsc",
+    "test": "vitest run"
+  },
+  "license": "MIT OR Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/notnotdurgesh/pqtrace.git",
+    "directory": "sdks/ts-jwt-bridge"
+  },
+  "homepage": "https://github.com/notnotdurgesh/pqtrace#readme",
+  "dependencies": {
+    "@noble/post-quantum": "^0.5.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  }
+}

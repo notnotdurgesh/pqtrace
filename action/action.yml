@@ -1,0 +1,86 @@
+name: "pqtrace Runtime PQC Audit"
+description: "Download prebuilt pqtrace binary (with cargo build fallback), audit PCAPs/containers, emit CycloneDX 1.6 CBOM & SARIF, and fail CI on silent PQC downgrades."
+inputs:
+  version:
+    description: "Release tag to download (e.g. v0.1.0), 'latest', or 'source' to build from source"
+    required: false
+    default: "latest"
+  repo:
+    description: "GitHub repository hosting pqtrace release binaries"
+    required: false
+    default: "notnotdurgesh/pqtrace"
+  pcap:
+    description: "Path to .pcap or .pcapng capture file (or 'demo' to run built-in fixture)"
+    required: false
+    default: "demo"
+  format:
+    description: "Output format (cyclonedx, sarif, json, prom, table)"
+    required: false
+    default: "sarif"
+  out:
+    description: "Output file path"
+    required: false
+    default: "pqtrace-report.sarif"
+  endpoint:
+    description: "Optional pqtrace-server URL to ship telemetry (e.g. http://127.0.0.1:8080)"
+    required: false
+    default: ""
+  fail-on-downgrade:
+    description: "Fail action if SILENT_CLIENT_DOWNGRADE is detected"
+    required: false
+    default: "true"
+runs:
+  using: "composite"
+  steps:
+    - name: Install or Build pqtrace CLI
+      shell: bash
+      run: |
+        mkdir -p "${RUNNER_TEMP}/pqtrace-bin"
+        BIN="${RUNNER_TEMP}/pqtrace-bin/pqtrace"
+        OS="$(uname -s)"
+        ARCH="$(uname -m)"
+        TARGET=""
+        case "${OS}-${ARCH}" in
+          Linux-x86_64) TARGET="x86_64-unknown-linux-gnu" ;;
+          Linux-aarch64) TARGET="aarch64-unknown-linux-gnu" ;;
+          Darwin-x86_64) TARGET="x86_64-apple-darwin" ;;
+          Darwin-arm64) TARGET="aarch64-apple-darwin" ;;
+        esac
+
+        DOWNLOADED="false"
+        if [ "${{ inputs.version }}" != "source" ] && [ -n "$TARGET" ]; then
+          if [ "${{ inputs.version }}" = "latest" ]; then
+            URL="https://github.com/${{ inputs.repo }}/releases/latest/download/pqtrace-${TARGET}.tar.xz"
+          else
+            URL="https://github.com/${{ inputs.repo }}/releases/download/${{ inputs.version }}/pqtrace-${{ inputs.version }}-${TARGET}.tar.xz"
+          fi
+          if curl -fsSL "$URL" -o "${RUNNER_TEMP}/pqtrace.tar.xz" 2>/dev/null; then
+            tar -xJf "${RUNNER_TEMP}/pqtrace.tar.xz" -C "${RUNNER_TEMP}/pqtrace-bin"
+            chmod +x "$BIN"
+            DOWNLOADED="true"
+            echo "Downloaded prebuilt pqtrace binary for ${TARGET}"
+          fi
+        fi
+
+        if [ "$DOWNLOADED" != "true" ]; then
+          echo "Prebuilt binary unavailable; falling back to cargo build..."
+          cargo build --release -p pqtrace-cli --manifest-path "${{ github.action_path }}/../Cargo.toml"
+          cp "${{ github.action_path }}/../target/release/pqtrace" "$BIN"
+        fi
+    - name: Run pqtrace audit
+      shell: bash
+      run: |
+        BIN="${RUNNER_TEMP}/pqtrace-bin/pqtrace"
+        EP_FLAG=""
+        if [ -n "${{ inputs.endpoint }}" ]; then
+          EP_FLAG="--endpoint ${{ inputs.endpoint }}"
+        fi
+        if [ "${{ inputs.pcap }}" = "demo" ]; then
+          "$BIN" demo --format "${{ inputs.format }}" --out "${{ inputs.out }}" $EP_FLAG
+        else
+          FLAG=""
+          if [ "${{ inputs.fail-on-downgrade }}" = "true" ]; then
+            FLAG="--fail-on-downgrade"
+          fi
+          "$BIN" scan-pcap "${{ inputs.pcap }}" --format "${{ inputs.format }}" --out "${{ inputs.out }}" $FLAG $EP_FLAG
+        fi

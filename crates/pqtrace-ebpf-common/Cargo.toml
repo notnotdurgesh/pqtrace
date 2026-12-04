@@ -1,0 +1,15 @@
+[package]
+name = "pqtrace-ebpf-common"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+readme = "../../README.md"
+keywords.workspace = true
+categories = ["cryptography", "no-std"]
+description = "no_std #[repr(C)] ABI event types shared between pqtrace-ebpf and Linux userspace."
+
+[features]
+default = []
+user = []

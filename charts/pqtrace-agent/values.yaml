@@ -1,0 +1,52 @@
+clusterName: production
+
+agent:
+  enabled: true
+  image:
+    repository: ghcr.io/notnotdurgesh/pqtrace
+    tag: "0.1.0"
+    pullPolicy: IfNotPresent
+  iface: eth0
+  ebpfObjectPath: /opt/pqtrace/pqtrace-ebpf
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 250m
+      memory: 256Mi
+  securityContext:
+    privileged: false
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop:
+        - ALL
+      add:
+        - BPF
+        - NET_ADMIN
+        - PERFMON
+  nodeSelector:
+    kubernetes.io/os: linux
+  tolerations:
+    - operator: Exists
+
+server:
+  enabled: true
+  replicas: 1
+  image:
+    repository: ghcr.io/notnotdurgesh/pqtrace-server
+    tag: "0.1.0"
+    pullPolicy: IfNotPresent
+  port: 8080
+  dbPath: /data/pqtrace.db
+  service:
+    type: ClusterIP
+    port: 8080
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi

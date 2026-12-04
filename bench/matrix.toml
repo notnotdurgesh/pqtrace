@@ -1,0 +1,125 @@
+# Reproducible Docker Base-Image PQC Downgrade Benchmark Matrix
+# Run with:
+#   pqtrace docker-audit --matrix bench/matrix.toml --report-md bench/results/leaderboard.md --report-json bench/results/leaderboard.json
+
+capture_image = "alpine:3.20"
+
+images = [
+  "node:18-slim",
+  "node:20-slim",
+  "node:20-alpine",
+  "node:22-slim",
+  "node:22.20-slim",
+  "node:24-slim",
+  "python:3.10-slim",
+  "python:3.11-slim",
+  "python:3.12-slim",
+  "python:3.12-alpine",
+  "python:3.13-slim",
+  "python:3.13-alpine",
+  "ubuntu:22.04",
+  "ubuntu:24.04",
+  "ubuntu:25.04",
+  "debian:bullseye-slim",
+  "debian:bookworm-slim",
+  "debian:trixie-slim",
+  "alpine:3.19",
+  "alpine:3.20",
+  "alpine:3.21",
+  "alpine:3.22",
+  "alpine:3.24",
+  "golang:1.22-alpine",
+  "golang:1.23-alpine",
+  "golang:1.24-alpine",
+  "golang:1.25-alpine",
+  "eclipse-temurin:21-jre-jammy",
+  "eclipse-temurin:21-jre-noble",
+  "eclipse-temurin:21-jre",
+  "rust:1.85-slim",
+  "ruby:3.3-slim",
+  "php:8.3-cli",
+]
+
+[[targets]]
+host = "api.openai.com"
+port = 443
+
+[[targets]]
+host = "api.anthropic.com"
+port = 443
+
+[[targets]]
+host = "generativelanguage.googleapis.com"
+port = 443
+
+[[targets]]
+host = "api.stripe.com"
+port = 443
+
+[[targets]]
+host = "api.github.com"
+port = 443
+
+[[targets]]
+host = "cloudflare.com"
+port = 443
+
+[[targets]]
+host = "vercel.com"
+port = 443
+
+[[targets]]
+host = "supabase.com"
+port = 443
+
+[[targets]]
+host = "api.twilio.com"
+port = 443
+
+[[targets]]
+host = "api.sendgrid.com"
+port = 443
+
+[[targets]]
+host = "slack.com"
+port = 443
+
+[[targets]]
+host = "huggingface.co"
+port = 443
+
+[[targets]]
+host = "api.cohere.com"
+port = 443
+
+[[targets]]
+host = "api.groq.com"
+port = 443
+
+[[targets]]
+host = "api.mistral.ai"
+port = 443
+
+[[targets]]
+host = "aws.amazon.com"
+port = 443
+
+[[targets]]
+host = "cloud.google.com"
+port = 443
+
+[[targets]]
+host = "azure.microsoft.com"
+port = 443
+
+[[targets]]
+host = "discord.com"
+port = 443
+
+[[targets]]
+host = "linear.app"
+port = 443
+
+[[targets]]
+host = "sentry.io"
+port = 443

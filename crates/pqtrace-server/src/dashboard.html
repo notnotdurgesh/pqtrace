@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>pqtrace Control Plane — NSA PP-26-4956 & PQC Fleet Dashboard</title>
+  <style>
+    :root {
+      --bg: #0b101b;
+      --card: #121a2b;
+      --border: #1e2b45;
+      --text: #e6edf7;
+      --muted: #8b9bb8;
+      --green: #10b981;
+      --red: #ef4444;
+      --amber: #f59e0b;
+      --cyan: #06b6d4;
+      --accent: #3b82f6;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 18px 28px;
+      border-bottom: 1px solid var(--border);
+      background: #0f1625;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand h1 { margin: 0; font-size: 20px; letter-spacing: 0.4px; }
+    .badge {
+      font-size: 11px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: rgba(59,130,246,0.18);
+      color: #93c5fd;
+      border: 1px solid rgba(59,130,246,0.35);
+      font-weight: 600;
+    }
+    .actions { display: flex; gap: 10px; }
+    button, a.btn {
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      border-radius: 6px;
+      padding: 8px 14px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+    }
+    button.secondary {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--text);
+    }
+    main { max-width: 1280px; margin: 0 auto; padding: 24px 28px 48px; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 18px;
+    }
+    .card .label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.6px; }
+    .card .val { font-size: 28px; font-weight: 700; margin-top: 6px; }
+    .split {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+    h2 { margin: 0 0 14px; font-size: 15px; color: #cbd5e1; }
+    .bar-row { margin-bottom: 10px; }
+    .bar-meta { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 4px; }
+    .bar-track { height: 8px; background: #0b1220; border-radius: 999px; overflow: hidden; }
+    .bar-fill { height: 100%; background: var(--accent); border-radius: 999px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; }
+    .pill {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .pill.red { background: rgba(239,68,68,0.18); color: #fca5a5; }
+    .pill.green { background: rgba(16,185,129,0.18); color: #6ee7b7; }
+    .pill.amber { background: rgba(245,158,11,0.18); color: #fcd34d; }
+    .pill.cyan { background: rgba(6,182,212,0.18); color: #67e8f9; }
+    code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
+    .empty { color: var(--muted); font-size: 13px; padding: 12px 0; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <h1>pqtrace Control Plane</h1>
+      <span class="badge">NSA PP-26-4956 &amp; RFC 10024</span>
+    </div>
+    <div class="actions">
+      <button class="secondary" onclick="refreshAll()">Refresh</button>
+      <a class="btn" href="/v1/cbom" download="pqtrace-fleet-cbom-1.6.json">Download CycloneDX 1.6 CBOM</a>
+    </div>
+  </header>
+
+  <main>
+    <section class="grid">
+      <div class="card"><div class="label">Observed TLS Sessions</div><div class="val" id="stat-total">0</div></div>
+      <div class="card"><div class="label">Silent PQC Downgrades</div><div class="val" id="stat-downgrades" style="color:var(--red)">0</div></div>
+      <div class="card"><div class="label">NSA Priority #1 ECC</div><div class="val" id="stat-p1" style="color:var(--amber)">0</div></div>
+      <div class="card"><div class="label">Quantum-Safe (Hybrid/PQ)</div><div class="val" id="stat-safe" style="color:var(--green)">0</div></div>
+    </section>
+
+    <section class="split">
+      <div class="card">
+        <h2>Negotiated NamedGroup Distribution</h2>
+        <div id="group-bars" class="empty">Waiting for telemetry...</div>
+      </div>
+      <div class="card">
+        <h2>Silent Downgrades by Container Image</h2>
+        <div id="image-bars" class="empty">No silent downgrades recorded yet.</div>
+      </div>
+    </section>
+
+    <section class="card" style="margin-bottom:24px;">
+      <h2>Observed TLS Wire Findings</h2>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>Container / Source</th>
+              <th>Destination SNI</th>
+              <th>Negotiated Group</th>
+              <th>Remote PQC</th>
+              <th>Verdict</th>
+              <th>Remediation</th>
+            </tr>
+          </thead>
+          <tbody id="tls-tbody"><tr><td colspan="6" class="empty">No telemetry ingested yet. Run <code>pqtrace demo --endpoint http://127.0.0.1:8080</code></td></tr></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Application-Layer Auth &amp; Webhook Findings (Zero-PII)</h2>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>Protocol</th>
+              <th>Host</th>
+              <th>Kind</th>
+              <th>Algorithm</th>
+              <th>Posture</th>
+              <th>Notes</th>
+            </tr>
+          </thead>
+          <tbody id="auth-tbody"><tr><td colspan="6" class="empty">No auth findings ingested yet.</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    function esc(s) {
+      return String(s ?? "").replace(/[&<>"']/g, c => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[c]));
+    }
+
+    function verdictPill(v) {
+      if (v === "QUANTUM_SAFE") return '<span class="pill green">QUANTUM_SAFE</span>';
+      if (v === "SILENT_CLIENT_DOWNGRADE") return '<span class="pill red">SILENT_CLIENT_DOWNGRADE</span>';
+      if (v === "ECH_OUTER_SNI_ONLY") return '<span class="pill cyan">ECH_OUTER_SNI_ONLY</span>';
+      return '<span class="pill amber">' + esc(v) + '</span>';
+    }
+
+    function renderBars(containerId, counts, total, color) {
+      const el = document.getElementById(containerId);
+      const entries = Object.entries(counts).sort((a, b) => b[1] - a[1]);
+      if (!entries.length) {
+        el.innerHTML = '<div class="empty">No data yet.</div>';
+        return;
+      }
+      el.innerHTML = entries.map(([k, v]) => {
+        const pct = total ? Math.round((v / total) * 100) : 0;
+        return `
+          <div class="bar-row">
+            <div class="bar-meta"><code>${esc(k)}</code><span>${v} (${pct}%)</span></div>
+            <div class="bar-track"><div class="bar-fill" style="width:${pct}%;background:${color}"></div></div>
+          </div>`;
+      }).join("");
+    }
+
+    async function refreshAll() {
+      try {
+        const res = await fetch("/v1/findings");
+        const data = await res.json();
+        const tls = data.tls_findings || [];
+        const auth = data.auth_findings || [];
+
+        const downgrades = tls.filter(x => x.verdict === "SILENT_CLIENT_DOWNGRADE").length;
+        const p1 = tls.filter(x => x.posture === "priority1_ecc_exit").length;
+        const safe = tls.filter(x => x.verdict === "QUANTUM_SAFE").length;
+
+        document.getElementById("stat-total").textContent = tls.length;
+        document.getElementById("stat-downgrades").textContent = downgrades;
+        document.getElementById("stat-p1").textContent = p1;
+        document.getElementById("stat-safe").textContent = safe;
+
+        const groupCounts = {};
+        const imgCounts = {};
+        for (const s of tls) {
+          const g = s.negotiated_group_name || "Unknown";
+          groupCounts[g] = (groupCounts[g] || 0) + 1;
+          if (s.verdict === "SILENT_CLIENT_DOWNGRADE") {
+            const img = s.container_image || "host";
+            imgCounts[img] = (imgCounts[img] || 0) + 1;
+          }
+        }
+        renderBars("group-bars", groupCounts, tls.length, "var(--accent)");
+        renderBars("image-bars", imgCounts, downgrades || 1, "var(--red)");
+
+        const tlsBody = document.getElementById("tls-tbody");
+        if (!tls.length) {
+          tlsBody.innerHTML = '<tr><td colspan="6" class="empty">No telemetry ingested yet. Run <code>pqtrace demo --endpoint http://127.0.0.1:8080</code></td></tr>';
+        } else {
+          tlsBody.innerHTML = tls.map(s => `
+            <tr>
+              <td><code>${esc(s.container_image || s.src_ip)}</code></td>
+              <td><code>${esc(s.sni)}</code>${s.ech_detected ? ' <span class="pill cyan">ECH</span>' : ''}</td>
+              <td><code>${esc(s.negotiated_group_name)}</code></td>
+              <td>${s.remote_supports_pqc === true ? 'YES' : s.remote_supports_pqc === false ? 'NO' : 'UNPROBED'}</td>
+              <td>${verdictPill(s.verdict)}</td>
+              <td>${esc(s.remediation || '-')}</td>
+            </tr>`).join("");
+        }
+
+        const authBody = document.getElementById("auth-tbody");
+        if (!auth.length) {
+          authBody.innerHTML = '<tr><td colspan="6" class="empty">No auth findings ingested yet.</td></tr>';
+        } else {
+          authBody.innerHTML = auth.map(a => `
+            <tr>
+              <td><code>${esc(a.protocol)}</code></td>
+              <td><code>${esc(a.host || '-')}</code></td>
+              <td>${esc(a.kind)}</td>
+              <td><code>${esc(a.algorithm)}</code></td>
+              <td>${a.posture === "QUANTUM_SAFE" ? '<span class="pill green">QUANTUM_SAFE</span>' : a.posture === "SAFE_SYMMETRIC" ? '<span class="pill cyan">SAFE_SYMMETRIC</span>' : '<span class="pill red">' + esc(a.posture) + '</span>'}</td>
+              <td>${esc(a.note)}</td>
+            </tr>`).join("");
+        }
+      } catch (err) {
+        console.error(err);
+      }
+    }
+
+    refreshAll();
+    setInterval(refreshAll, 5000);
+  </script>
+</body>
+</html>
