@@ -70,6 +70,7 @@ foreach ($relPath in $targetFiles) {
 
     if ($FromHandle -and $FromHandle -ne $cleanHandle) {
         $updated = $updated.Replace("ghcr.io/$lowerFromHandle/", "ghcr.io/$lowerHandle/")
+        $updated = $updated.Replace("$lowerFromHandle.github.io/pqtrace", "$lowerHandle.github.io/pqtrace")
         $updated = $updated.Replace("$FromHandle/pqtrace", "$cleanHandle/pqtrace")
     }
     if ($FromEmail -and $FromEmail -ne $cleanEmail) {

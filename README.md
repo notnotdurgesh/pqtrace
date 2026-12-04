@@ -122,7 +122,7 @@ We audited **693 container × API pairs** (`33` official Docker Hub base images 
 | `rust:1.85-slim` | `X25519` | `0` | **`17`** | `4` | `0` |
 | `python:3.10-slim` .. `3.13-alpine`, `ruby:3.3-slim`, `php:8.3-cli` | `X25519MLKEM768`, `X25519` | **`17`** | `0` | `4` | `0` |
 
-> Explore all 693 rows in [`bench/results/FULL_LEADERBOARD.md`](bench/results/FULL_LEADERBOARD.md), [`bench/results/full_leaderboard.json`](bench/results/full_leaderboard.json), or open [`site/index.html`](site/index.html) offline in any browser.
+> Explore all 693 rows live on the **[Interactive Leaderboard](https://notnotdurgesh.github.io/pqtrace/site/)**, in [`bench/results/FULL_LEADERBOARD.md`](bench/results/FULL_LEADERBOARD.md), [`bench/results/full_leaderboard.json`](bench/results/full_leaderboard.json), or open [`site/index.html`](site/index.html) offline in any browser.
 
 ---
 
@@ -325,6 +325,8 @@ See [SECURITY.md](SECURITY.md) and [docs/SECURITY_MODEL.md](docs/SECURITY_MODEL.
 Deploying `pqtrace` across multi-cluster Kubernetes (`charts/pqtrace-agent`) or custom CI/CD pipelines?
 
 - **Repository**: https://github.com/notnotdurgesh/pqtrace
+- **Live Leaderboard**: https://notnotdurgesh.github.io/pqtrace/site/
+- **Packages**: [crates.io (`pqtrace-cli`)](https://crates.io/crates/pqtrace-cli) · [npm (`@pqtrace/jwt-bridge`)](https://www.npmjs.com/package/@pqtrace/jwt-bridge) · [PyPI (`pqtrace-jwt`)](https://pypi.org/project/pqtrace-jwt/)
 - **Enterprise Pilot Contact**: [durgesh.coco@gmail.com](mailto:durgesh.coco@gmail.com?subject=pqtrace%20Enterprise%20Pilot)
 
 ---

@@ -46,6 +46,8 @@ Try the zero-setup offline demo in 5 seconds:
   cargo run -p pqtrace-cli -- demo
 
 Repo: https://github.com/notnotdurgesh/pqtrace
+Live Leaderboard: https://notnotdurgesh.github.io/pqtrace/site/
+Crates / npm / PyPI: pqtrace-cli | @pqtrace/jwt-bridge | pqtrace-jwt
 Enterprise pilots: durgesh.coco@gmail.com
 ```
 
@@ -86,6 +88,7 @@ We built `pqtrace` (open-source, Rust + Linux Aya eBPF) and empirically audited 
 
 Try it locally in one command (`cargo run -p pqtrace-cli -- demo`) or explore the full interactive benchmark leaderboard:
 Repo: https://github.com/notnotdurgesh/pqtrace
+Leaderboard: https://notnotdurgesh.github.io/pqtrace/site/
 Enterprise Kubernetes eBPF pilot inquiries: durgesh.coco@gmail.com
 ```
 
@@ -123,6 +126,7 @@ Empirical results from `pqtrace docker-audit` across 693 container × API pairs 
 `pqtrace` handles multi-segment >1,460B PQC `ClientHello` TCP reassembly, flags ECH outer SNIs (`0xfe0d`) so outer SNIs like `cloudflare-ech.com` aren't misattributed, suppresses webhook `HMAC-SHA256` false positives (`X-Hub-Signature-256`, `Stripe-Signature`, `X-Slack-Signature`), and emits CycloneDX 1.6 CBOMs + SARIF v2.1.0.
 
 Repo & full JSON/Markdown leaderboard: https://github.com/notnotdurgesh/pqtrace
+Live interactive leaderboard: https://notnotdurgesh.github.io/pqtrace/site/
 ```
 
 ### `r/devops`
