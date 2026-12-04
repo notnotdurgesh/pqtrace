@@ -22,10 +22,10 @@ jobs:
             archive: tar.xz
             use-cross: true
           - target: x86_64-apple-darwin
-            os: macos-14
+            os: macos-15-intel
             archive: tar.xz
           - target: aarch64-apple-darwin
-            os: macos-14
+            os: macos-15
             archive: tar.xz
           - target: x86_64-pc-windows-msvc
             os: windows-2022
@@ -58,14 +58,16 @@ jobs:
           cp README.md LICENSE* dist-staging/ 2>/dev/null || true
           if [ "${{ matrix.archive }}" = "zip" ]; then
             7z a "pqtrace-${{ github.ref_name }}-${{ matrix.target }}.zip" ./dist-staging/*
+            cp "pqtrace-${{ github.ref_name }}-${{ matrix.target }}.zip" "pqtrace-${{ matrix.target }}.zip"
           else
             tar -cJf "pqtrace-${{ github.ref_name }}-${{ matrix.target }}.tar.xz" -C dist-staging .
+            cp "pqtrace-${{ github.ref_name }}-${{ matrix.target }}.tar.xz" "pqtrace-${{ matrix.target }}.tar.xz"
           fi
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: release-${{ matrix.target }}
-          path: pqtrace-${{ github.ref_name }}-${{ matrix.target }}.*
+          path: pqtrace-*.${{ matrix.archive }}
 
   publish:
     needs: build-release
@@ -95,7 +97,11 @@ jobs:
             Darwin-arm64) TARGET="aarch64-apple-darwin" ;;
             *) echo "Unsupported platform: ${OS}-${ARCH}" >&2; exit 1 ;;
           esac
-          URL="https://github.com/${REPO}/releases/${TAG}/download/pqtrace-${TAG}-${TARGET}.tar.xz"
+          if [ "$TAG" = "latest" ]; then
+            URL="https://github.com/${REPO}/releases/latest/download/pqtrace-${TARGET}.tar.xz"
+          else
+            URL="https://github.com/${REPO}/releases/download/${TAG}/pqtrace-${TAG}-${TARGET}.tar.xz"
+          fi
           TMP="$(mktemp -d)"
           curl -fsSL "$URL" | tar -xJ -C "$TMP"
           mkdir -p "${HOME}/.local/bin"
@@ -108,7 +114,11 @@ jobs:
           $ErrorActionPreference = "Stop"
           $repo = if ($env:PQTRACE_REPO) { $env:PQTRACE_REPO } else { "notnotdurgesh/pqtrace" }
           $tag = if ($env:PQTRACE_VERSION) { $env:PQTRACE_VERSION } else { "latest" }
-          $url = "https://github.com/$repo/releases/$tag/download/pqtrace-$tag-x86_64-pc-windows-msvc.zip"
+          if ($tag -eq "latest") {
+            $url = "https://github.com/$repo/releases/latest/download/pqtrace-x86_64-pc-windows-msvc.zip"
+          } else {
+            $url = "https://github.com/$repo/releases/download/$tag/pqtrace-$tag-x86_64-pc-windows-msvc.zip"
+          }
           $tmp = Join-Path $env:TEMP ("pqtrace-" + [guid]::NewGuid())
           New-Item -ItemType Directory -Force -Path $tmp | Out-Null
           $zip = Join-Path $tmp "pqtrace.zip"
