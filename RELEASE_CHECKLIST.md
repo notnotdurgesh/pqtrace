@@ -1,25 +1,21 @@
 # `pqtrace` v0.1.0 Launch & Release Checklist
 
-Follow these steps in order when ready to rename the local directory, push to GitHub, publish packages, and deploy the public leaderboard site.
+Follow these steps in order when ready to tag a release, push to GitHub, publish packages, and deploy the public leaderboard site.
 
 ---
 
-## 1. Rename Local Folder & Initialize Git Remote
+## 1. Repository Configuration & Git Remote
 
-Close any open editors/terminals holding handles inside `pytrace`, then run in PowerShell from `C:\Users\durge\Downloads`:
+If you forked `pqtrace` or want to re-target repository URLs, container registry paths, and contact email addresses to a different GitHub handle/email, run from the repository root:
 
 ```powershell
-Rename-Item -Path .\pytrace -NewName pqtrace
-Set-Location .\pqtrace
 .\scripts\configure-repo.ps1 -Handle <your-github-handle> -ContactEmail <you@domain.com>
-git init -b main
 git add .
-git commit -m "feat: initial pqtrace v0.1.0 runtime PQC observability engine, SDKs, Helm chart, and leaderboard"
-git remote add origin https://github.com/notnotdurgesh/pqtrace.git
+git commit -m "chore: configure repository metadata"
 git push -u origin main
 ```
 
-> `scripts/configure-repo.ps1` updates `notnotdurgesh/pqtrace` and `durgesh.coco@gmail.com` across `Cargo.toml`, `README.md`, `dist-workspace.toml`, `action/action.yml`, `sdks/ts-jwt-bridge/package.json`, `sdks/py-pqtrace-jwt/pyproject.toml`, `site/index.html`, `charts/pqtrace-agent/Chart.yaml`, `charts/pqtrace-agent/values.yaml`, `.github/workflows/release.yml`, `RELEASE_CHECKLIST.md`, and `LAUNCH.md` in one step before your initial commit.
+> `scripts/configure-repo.ps1` updates the GitHub handle and contact email across `Cargo.toml`, `README.md`, `SECURITY.md`, `CONTRIBUTING.md`, `dist-workspace.toml`, `action/action.yml`, `sdks/ts-jwt-bridge/package.json`, `sdks/ts-jwt-bridge/README.md`, `sdks/py-pqtrace-jwt/pyproject.toml`, `sdks/py-pqtrace-jwt/README.md`, `site/index.html`, `charts/pqtrace-agent/Chart.yaml`, `charts/pqtrace-agent/values.yaml`, `.github/workflows/release.yml`, `RELEASE_CHECKLIST.md`, and `LAUNCH.md` in one step.
 
 ---
 
@@ -29,7 +25,7 @@ git push -u origin main
 git tag v0.1.0
 git push origin v0.1.0
 ```
-This triggers [`.github/workflows/release.yml`](file:///c:/Users/durge/Downloads/pytrace/.github/workflows/release.yml) to build Linux (`x86_64`, `aarch64`), macOS (`x86_64`, `aarch64`), and Windows (`x86_64`) archives, `SHA256SUMS.txt`, `pqtrace-installer.sh`, and `pqtrace-installer.ps1`.
+This triggers [`.github/workflows/release.yml`](.github/workflows/release.yml) to build Linux (`x86_64`, `aarch64`), macOS (`x86_64`, `aarch64`), and Windows (`x86_64`) archives, `SHA256SUMS.txt`, `pqtrace-installer.sh`, and `pqtrace-installer.ps1`.
 
 ---
 

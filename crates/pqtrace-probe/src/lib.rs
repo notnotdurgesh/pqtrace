@@ -3,14 +3,14 @@ use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use pqtrace_core::pqc::{PqcPosture, classify_named_group, named_group_name};
+use pqtrace_core::pqc::{classify_named_group, named_group_name, PqcPosture};
 use pqtrace_core::tls::{
-    ParsedHandshake, build_tls13_client_hello_record, parse_tls_records_from_stream,
+    build_tls13_client_hello_record, parse_tls_records_from_stream, ParsedHandshake,
 };
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::{TcpStream, lookup_host};
+use tokio::net::{lookup_host, TcpStream};
 use tokio::sync::Mutex;
 
 /// Default 24-hour cache TTL for remote SNI PQC capability results.
@@ -336,6 +336,9 @@ mod tests {
         assert!(res.hello_retry_requested);
         assert!(res.supports_pqc);
         assert_eq!(res.negotiated_group_id, Some(0x11eb));
-        assert_eq!(res.negotiated_group_name.as_deref(), Some("SecP256r1MLKEM768"));
+        assert_eq!(
+            res.negotiated_group_name.as_deref(),
+            Some("SecP256r1MLKEM768")
+        );
     }
 }

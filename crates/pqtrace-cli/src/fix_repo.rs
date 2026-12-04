@@ -89,7 +89,10 @@ fn collect_files(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), String> {
         let path = entry.path();
         let fname = path.file_name().and_then(|s| s.to_str()).unwrap_or("");
         if path.is_dir() {
-            if matches!(fname, ".git" | "target" | "node_modules" | ".venv" | ".pytest_cache") {
+            if matches!(
+                fname,
+                ".git" | "target" | "node_modules" | ".venv" | ".pytest_cache"
+            ) {
                 continue;
             }
             collect_files(&path, out)?;
@@ -182,7 +185,9 @@ fn upgrade_docker_image_tag(image: &str) -> Option<(String, String)> {
             "OpenSSL 3.0.x in Node 18/20 silently downgrades outbound TLS to X25519; upgrade to Node 22.20+ (OpenSSL 3.5+ / X25519MLKEM768).".to_string(),
         ));
     }
-    if low.starts_with("python:3.11") || (low.starts_with("python:3.12") && low.contains("bookworm")) {
+    if low.starts_with("python:3.11")
+        || (low.starts_with("python:3.12") && low.contains("bookworm"))
+    {
         return Some((
             "python:3.13-slim".to_string(),
             "Debian Bookworm OpenSSL 3.0.x lacks RFC 10024 ML-KEM; upgrade to python:3.13-slim (Trixie / OpenSSL 3.5+).".to_string(),
@@ -217,7 +222,8 @@ fn upgrade_docker_image_tag(image: &str) -> Option<(String, String)> {
         };
         return Some((
             target.to_string(),
-            "Go <=1.23 crypto/tls does not enable X25519MLKEM768 by default; upgrade to Go 1.24+.".to_string(),
+            "Go <=1.23 crypto/tls does not enable X25519MLKEM768 by default; upgrade to Go 1.24+."
+                .to_string(),
         ));
     }
     None
@@ -233,12 +239,7 @@ fn rewrite_terraform(rel: &str, content: &str, apply: bool) -> (String, Vec<Repo
         "ELBSecurityPolicy-FS-1-2-2019-08",
         "ELBSecurityPolicy-TLS13-1-2-2021-06",
     ];
-    let legacy_cf_policies = [
-        "TLSv1.2_2019",
-        "TLSv1.2_2021",
-        "TLSv1.1_2016",
-        "TLSv1",
-    ];
+    let legacy_cf_policies = ["TLSv1.2_2019", "TLSv1.2_2021", "TLSv1.1_2016", "TLSv1"];
 
     for (idx, line) in content.lines().enumerate() {
         let mut new_line = line.to_string();
@@ -357,10 +358,18 @@ resource "aws_cloudfront_distribution" "cdn" {
         let dry = scan_and_fix_repo(&dir, false).unwrap();
         assert_eq!(dry.files_scanned, 2);
         assert_eq!(dry.fixes.len(), 4);
-        assert!(dry.unified_diff.contains("-FROM --platform=$BUILDPLATFORM golang:1.23-alpine AS builder"));
-        assert!(dry.unified_diff.contains("+FROM --platform=$BUILDPLATFORM golang:1.24-alpine AS builder"));
-        assert!(dry.unified_diff.contains("+FROM --platform=linux/amd64 node:22.20-slim AS runtime"));
-        assert!(dry.unified_diff.contains("ELBSecurityPolicy-TLS13-1-2-PQ-2025-09"));
+        assert!(dry
+            .unified_diff
+            .contains("-FROM --platform=$BUILDPLATFORM golang:1.23-alpine AS builder"));
+        assert!(dry
+            .unified_diff
+            .contains("+FROM --platform=$BUILDPLATFORM golang:1.24-alpine AS builder"));
+        assert!(dry
+            .unified_diff
+            .contains("+FROM --platform=linux/amd64 node:22.20-slim AS runtime"));
+        assert!(dry
+            .unified_diff
+            .contains("ELBSecurityPolicy-TLS13-1-2-PQ-2025-09"));
         assert!(dry.unified_diff.contains("TLSv1.2_2025"));
 
         let pr = render_pr_body(&dry);

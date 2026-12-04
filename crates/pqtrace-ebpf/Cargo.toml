@@ -2,7 +2,7 @@
 name = "pqtrace-ebpf"
 version = "0.1.0"
 edition = "2021"
-license = "MIT OR Apache-2.0"
+license = "Apache-2.0 OR MIT"
 description = "Linux Aya eBPF TC classifier and SSL_write uprobe using ctx.load_bytes into PerCpuArray for nonlinear sk_buff safety."
 
 [dependencies]

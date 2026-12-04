@@ -119,30 +119,32 @@ pub fn build_cyclonedx_cbom(
 
     for (idx, sess) in tls_sessions.iter().enumerate() {
         let algo_ref = format!("crypto-kex-{:#06x}", sess.negotiated_group_id);
-        algo_refs.entry(algo_ref.clone()).or_insert_with(|| BomComponent {
-            component_type: "cryptographic-asset",
-            bom_ref: algo_ref.clone(),
-            name: sess.negotiated_group_name.clone(),
-            crypto_properties: CryptoProperties {
-                asset_type: "algorithm",
-                algorithm_properties: Some(AlgorithmProperties {
-                    primitive: if sess.negotiated_group_id >= 0x0200 {
-                        "kem"
-                    } else {
-                        "key-agreement"
-                    },
-                    parameter_set: sess.negotiated_group_name.clone(),
-                    crypto_functions: vec!["keygen", "encapsulate"],
-                    classical_security_level: classical_security_bits(sess.negotiated_group_id),
-                    nist_quantum_security_level: nist_quantum_security_level(
-                        sess.negotiated_group_id,
-                    ),
-                }),
-                protocol_properties: None,
-                oid: None,
-            },
-            properties: vec![],
-        });
+        algo_refs
+            .entry(algo_ref.clone())
+            .or_insert_with(|| BomComponent {
+                component_type: "cryptographic-asset",
+                bom_ref: algo_ref.clone(),
+                name: sess.negotiated_group_name.clone(),
+                crypto_properties: CryptoProperties {
+                    asset_type: "algorithm",
+                    algorithm_properties: Some(AlgorithmProperties {
+                        primitive: if sess.negotiated_group_id >= 0x0200 {
+                            "kem"
+                        } else {
+                            "key-agreement"
+                        },
+                        parameter_set: sess.negotiated_group_name.clone(),
+                        crypto_functions: vec!["keygen", "encapsulate"],
+                        classical_security_level: classical_security_bits(sess.negotiated_group_id),
+                        nist_quantum_security_level: nist_quantum_security_level(
+                            sess.negotiated_group_id,
+                        ),
+                    }),
+                    protocol_properties: None,
+                    oid: None,
+                },
+                properties: vec![],
+            });
 
         let proto_ref = format!("crypto-tls-{}-{}", idx, sess.sni);
         let ver_str = match sess.negotiated_version {

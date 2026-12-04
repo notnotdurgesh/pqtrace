@@ -1,7 +1,7 @@
 use std::fs;
 use std::net::Ipv4Addr;
 
-use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
+use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use pqtrace_core::http_auth::build_h2_headers_frame;
 use pqtrace_core::pcap::build_synthetic_pcap;
 use pqtrace_core::tls::{build_tls13_client_hello_record, build_tls13_server_hello_record};
@@ -18,7 +18,12 @@ fn main() {
     let s_cf = Ipv4Addr::new(104, 16, 132, 229);
 
     // 1. node:20-slim -> api.openai.com (silent downgrade to X25519)
-    let ch1 = build_tls13_client_hello_record("api.openai.com", &[0x001d, 0x0017], &[(0x001d, 32)], false);
+    let ch1 = build_tls13_client_hello_record(
+        "api.openai.com",
+        &[0x001d, 0x0017],
+        &[(0x001d, 32)],
+        false,
+    );
     let sh1 = build_tls13_server_hello_record(0x001d, 32, false);
 
     // 2. python:3.12-slim -> generativelanguage.googleapis.com (downgrade to P-256)
@@ -41,7 +46,8 @@ fn main() {
     let sh3 = build_tls13_server_hello_record(0x11ec, 1120, false);
 
     // 4. ECH outer SNI cloudflare-ech.com
-    let ch4 = build_tls13_client_hello_record("cloudflare-ech.com", &[0x001d], &[(0x001d, 32)], true);
+    let ch4 =
+        build_tls13_client_hello_record("cloudflare-ech.com", &[0x001d], &[(0x001d, 32)], true);
     let sh4 = build_tls13_server_hello_record(0x001d, 32, false);
 
     // 5. HTTP/1.1 ES256 JWT + GitHub webhook
@@ -55,7 +61,10 @@ fn main() {
     let mut h2_req = b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n".to_vec();
     h2_req.extend_from_slice(&build_h2_headers_frame(&[
         (":authority", "auth.internal.svc"),
-        ("authorization", &format!("Bearer {jwt_mldsa}.eyJzdWIiOiJzdmMifQ.c2ln")),
+        (
+            "authorization",
+            &format!("Bearer {jwt_mldsa}.eyJzdWIiOiJzdmMifQ.c2ln"),
+        ),
         ("stripe-signature", "t=1700000000,v1=deadbeef"),
     ]));
 
@@ -63,25 +72,24 @@ fn main() {
         (c1, 41001, s_openai, 443, 1000, 0x02, &[]),
         (c1, 41001, s_openai, 443, 1001, 0x18, &ch1),
         (s_openai, 443, c1, 41001, 2001, 0x18, &sh1),
-
         (c2, 41002, s_gemini, 443, 3000, 0x02, &[]),
         (c2, 41002, s_gemini, 443, 3001, 0x18, &ch2),
         (s_gemini, 443, c2, 41002, 4001, 0x18, &sh2),
-
         (c3, 41003, s_anth, 443, 5000, 0x02, &[]),
         (c3, 41003, s_anth, 443, 5001 + 1100, 0x18, ch3_b),
         (c3, 41003, s_anth, 443, 5001, 0x18, ch3_a),
         (s_anth, 443, c3, 41003, 6001, 0x18, &sh3),
-
         (c4, 41004, s_cf, 443, 7000, 0x02, &[]),
         (c4, 41004, s_cf, 443, 7001, 0x18, &ch4),
         (s_cf, 443, c4, 41004, 8001, 0x18, &sh4),
-
         (c1, 42001, s_openai, 80, 9001, 0x18, http1_req.as_bytes()),
         (c3, 42002, s_anth, 8080, 9501, 0x18, &h2_req),
     ]);
 
     fs::create_dir_all("crates/pqtrace-cli/fixtures").unwrap();
     fs::write("crates/pqtrace-cli/fixtures/demo_capture.pcap", &pcap).unwrap();
-    println!("generated crates/pqtrace-cli/fixtures/demo_capture.pcap ({} bytes)", pcap.len());
+    println!(
+        "generated crates/pqtrace-cli/fixtures/demo_capture.pcap ({} bytes)",
+        pcap.len()
+    );
 }

@@ -1,4 +1,4 @@
-use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
+use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -118,7 +118,11 @@ fn classify_header_pairs(protocol: &str, headers: &[(String, String)]) -> Vec<Au
 
 /// Decodes ONLY segment 0 (JOSE header) of `Bearer <header>.<payload>.<sig>`.
 /// Segment 1 (claims/PII) and Segment 2 (signature) are never decoded or retained.
-fn classify_bearer_jwt(protocol: &str, host: Option<String>, auth_val: &str) -> Option<AuthFinding> {
+fn classify_bearer_jwt(
+    protocol: &str,
+    host: Option<String>,
+    auth_val: &str,
+) -> Option<AuthFinding> {
     let trimmed = auth_val.trim();
     let rest = trimmed
         .strip_prefix("Bearer ")
@@ -188,9 +192,8 @@ fn is_http2_stream(payload: &[u8]) -> bool {
     }
     // Check if starts with a plausible HTTP/2 HEADERS (0x01) or SETTINGS (0x04) frame.
     if payload.len() >= 9 {
-        let len = ((payload[0] as usize) << 16)
-            | ((payload[1] as usize) << 8)
-            | (payload[2] as usize);
+        let len =
+            ((payload[0] as usize) << 16) | ((payload[1] as usize) << 8) | (payload[2] as usize);
         let ftype = payload[3];
         if (ftype == 0x01 || ftype == 0x04) && 9 + len <= payload.len() + 4096 {
             return true;
@@ -243,7 +246,10 @@ fn parse_h2_headers(mut payload: &[u8]) -> Vec<(String, String)> {
             }
             // END_HEADERS = 0x04
             if (flags & 0x04) != 0 {
-                all_headers.extend(decode_hpack_block_with_table(&header_block, &mut dynamic_table));
+                all_headers.extend(decode_hpack_block_with_table(
+                    &header_block,
+                    &mut dynamic_table,
+                ));
                 header_block.clear();
                 in_header_block = false;
             }
@@ -251,7 +257,10 @@ fn parse_h2_headers(mut payload: &[u8]) -> Vec<(String, String)> {
             // CONTINUATION frame
             header_block.extend_from_slice(frame_payload);
             if (flags & 0x04) != 0 {
-                all_headers.extend(decode_hpack_block_with_table(&header_block, &mut dynamic_table));
+                all_headers.extend(decode_hpack_block_with_table(
+                    &header_block,
+                    &mut dynamic_table,
+                ));
                 header_block.clear();
                 in_header_block = false;
             }
@@ -259,7 +268,10 @@ fn parse_h2_headers(mut payload: &[u8]) -> Vec<(String, String)> {
     }
 
     if !header_block.is_empty() {
-        all_headers.extend(decode_hpack_block_with_table(&header_block, &mut dynamic_table));
+        all_headers.extend(decode_hpack_block_with_table(
+            &header_block,
+            &mut dynamic_table,
+        ));
     }
 
     all_headers
@@ -277,7 +289,7 @@ fn decode_hpack_block_with_table(
         if (b & 0x80) != 0 {
             // Indexed Header Field
             if let Some(idx) = decode_hpack_int(block, &mut pos, 7) {
-                if let Some((k, v)) = lookup_hpack_table(idx, &dynamic_table) {
+                if let Some((k, v)) = lookup_hpack_table(idx, dynamic_table) {
                     out.push((k, v));
                 }
             } else {
@@ -285,7 +297,7 @@ fn decode_hpack_block_with_table(
             }
         } else if (b & 0x40) != 0 {
             // Literal Header Field with Incremental Indexing
-            if let Some((k, v)) = decode_literal_pair(block, &mut pos, 6, &dynamic_table) {
+            if let Some((k, v)) = decode_literal_pair(block, &mut pos, 6, dynamic_table) {
                 dynamic_table.insert(0, (k.clone(), v.clone()));
                 out.push((k, v));
             } else {
@@ -298,7 +310,7 @@ fn decode_hpack_block_with_table(
             }
         } else {
             // Literal Header Field without Indexing or Never Indexed (4-bit prefix)
-            if let Some((k, v)) = decode_literal_pair(block, &mut pos, 4, &dynamic_table) {
+            if let Some((k, v)) = decode_literal_pair(block, &mut pos, 4, dynamic_table) {
                 out.push((k, v));
             } else {
                 break;
@@ -399,28 +411,90 @@ fn decode_hpack_huffman(input: &[u8]) -> Option<String> {
     // Full RFC 7541 Appendix B (code, bit_len) table for printable ASCII 32..=126 + EOS(256)
     // Keeping exact RFC 7541 entries for standard header characters so real HTTP/2 captures decode!
     const HUFFMAN_ASCII: &[(u8, u32, u8)] = &[
-        (b' ', 0x14, 6), (b'!', 0x3f8, 10), (b'"', 0x3f9, 10), (b'#', 0xffa, 12),
-        (b'$', 0x1ff9, 13), (b'%', 0x15, 6), (b'&', 0xf8, 8), (b'\'', 0x7fa, 11),
-        (b'(', 0x3fa, 10), (b')', 0x3fb, 10), (b'*', 0xf9, 8), (b'+', 0x7fb, 11),
-        (b',', 0xfa, 8), (b'-', 0x16, 6), (b'.', 0x17, 6), (b'/', 0x18, 6),
-        (b'0', 0x0, 5), (b'1', 0x1, 5), (b'2', 0x2, 5), (b'3', 0x19, 6),
-        (b'4', 0x1a, 6), (b'5', 0x1b, 6), (b'6', 0x1c, 6), (b'7', 0x1d, 6),
-        (b'8', 0x1e, 6), (b'9', 0x1f, 6), (b':', 0x5c, 7), (b';', 0xfb, 8),
-        (b'=', 0x20, 6), (b'?', 0x3fe, 10), (b'@', 0x1ffa, 13),
-        (b'A', 0x21, 6), (b'B', 0x5d, 7), (b'C', 0x5e, 7), (b'D', 0x5f, 7),
-        (b'E', 0x60, 7), (b'F', 0x61, 7), (b'G', 0x62, 7), (b'H', 0x63, 7),
-        (b'I', 0x64, 7), (b'J', 0x65, 7), (b'K', 0x66, 7), (b'L', 0x67, 7),
-        (b'M', 0x68, 7), (b'N', 0x69, 7), (b'O', 0x6a, 7), (b'P', 0x6b, 7),
-        (b'Q', 0x6c, 7), (b'R', 0x6d, 7), (b'S', 0x6e, 7), (b'T', 0x6f, 7),
-        (b'U', 0x70, 7), (b'V', 0x71, 7), (b'W', 0x72, 7), (b'X', 0xfc, 8),
-        (b'Y', 0x73, 7), (b'Z', 0xfd, 8), (b'_', 0x22, 6),
-        (b'a', 0x3, 5), (b'b', 0x23, 6), (b'c', 0x4, 5), (b'd', 0x24, 6),
-        (b'e', 0x5, 5), (b'f', 0x25, 6), (b'g', 0x26, 6), (b'h', 0x27, 6),
-        (b'i', 0x6, 5), (b'j', 0x74, 7), (b'k', 0x75, 7), (b'l', 0x28, 6),
-        (b'm', 0x29, 6), (b'n', 0x2a, 6), (b'o', 0x7, 5), (b'p', 0x2b, 6),
-        (b'q', 0x76, 7), (b'r', 0x2c, 6), (b's', 0x8, 5), (b't', 0x9, 5),
-        (b'u', 0x2d, 6), (b'v', 0x77, 7), (b'w', 0x78, 7), (b'x', 0x79, 7),
-        (b'y', 0x7a, 7), (b'z', 0x7b, 7),
+        (b' ', 0x14, 6),
+        (b'!', 0x3f8, 10),
+        (b'"', 0x3f9, 10),
+        (b'#', 0xffa, 12),
+        (b'$', 0x1ff9, 13),
+        (b'%', 0x15, 6),
+        (b'&', 0xf8, 8),
+        (b'\'', 0x7fa, 11),
+        (b'(', 0x3fa, 10),
+        (b')', 0x3fb, 10),
+        (b'*', 0xf9, 8),
+        (b'+', 0x7fb, 11),
+        (b',', 0xfa, 8),
+        (b'-', 0x16, 6),
+        (b'.', 0x17, 6),
+        (b'/', 0x18, 6),
+        (b'0', 0x0, 5),
+        (b'1', 0x1, 5),
+        (b'2', 0x2, 5),
+        (b'3', 0x19, 6),
+        (b'4', 0x1a, 6),
+        (b'5', 0x1b, 6),
+        (b'6', 0x1c, 6),
+        (b'7', 0x1d, 6),
+        (b'8', 0x1e, 6),
+        (b'9', 0x1f, 6),
+        (b':', 0x5c, 7),
+        (b';', 0xfb, 8),
+        (b'=', 0x20, 6),
+        (b'?', 0x3fe, 10),
+        (b'@', 0x1ffa, 13),
+        (b'A', 0x21, 6),
+        (b'B', 0x5d, 7),
+        (b'C', 0x5e, 7),
+        (b'D', 0x5f, 7),
+        (b'E', 0x60, 7),
+        (b'F', 0x61, 7),
+        (b'G', 0x62, 7),
+        (b'H', 0x63, 7),
+        (b'I', 0x64, 7),
+        (b'J', 0x65, 7),
+        (b'K', 0x66, 7),
+        (b'L', 0x67, 7),
+        (b'M', 0x68, 7),
+        (b'N', 0x69, 7),
+        (b'O', 0x6a, 7),
+        (b'P', 0x6b, 7),
+        (b'Q', 0x6c, 7),
+        (b'R', 0x6d, 7),
+        (b'S', 0x6e, 7),
+        (b'T', 0x6f, 7),
+        (b'U', 0x70, 7),
+        (b'V', 0x71, 7),
+        (b'W', 0x72, 7),
+        (b'X', 0xfc, 8),
+        (b'Y', 0x73, 7),
+        (b'Z', 0xfd, 8),
+        (b'_', 0x22, 6),
+        (b'a', 0x3, 5),
+        (b'b', 0x23, 6),
+        (b'c', 0x4, 5),
+        (b'd', 0x24, 6),
+        (b'e', 0x5, 5),
+        (b'f', 0x25, 6),
+        (b'g', 0x26, 6),
+        (b'h', 0x27, 6),
+        (b'i', 0x6, 5),
+        (b'j', 0x74, 7),
+        (b'k', 0x75, 7),
+        (b'l', 0x28, 6),
+        (b'm', 0x29, 6),
+        (b'n', 0x2a, 6),
+        (b'o', 0x7, 5),
+        (b'p', 0x2b, 6),
+        (b'q', 0x76, 7),
+        (b'r', 0x2c, 6),
+        (b's', 0x8, 5),
+        (b't', 0x9, 5),
+        (b'u', 0x2d, 6),
+        (b'v', 0x77, 7),
+        (b'w', 0x78, 7),
+        (b'x', 0x79, 7),
+        (b'y', 0x7a, 7),
+        (b'z', 0x7b, 7),
     ];
 
     let mut out = Vec::new();
@@ -551,7 +625,8 @@ mod tests {
         // Frame 1: Literal Header Field with Incremental Indexing (0x40) adds
         // :authority = internal.api.local (index 62) and authorization = Bearer ... (index 63 -> shifts 62)
         let hdr_b64 = URL_SAFE_NO_PAD.encode(br#"{"alg":"ES256","kid":"dyn-k1"}"#);
-        let pii_payload = URL_SAFE_NO_PAD.encode(br#"{"ssn":"999-00-1234","email":"alice@corp.test"}"#);
+        let pii_payload =
+            URL_SAFE_NO_PAD.encode(br#"{"ssn":"999-00-1234","email":"alice@corp.test"}"#);
         let tok1 = format!("Bearer {hdr_b64}.{pii_payload}.sig_secret_1");
 
         let mut block1 = Vec::new();
@@ -562,24 +637,21 @@ mod tests {
         block1.push(0x57);
         push_hpack_str(&mut block1, tok1.as_bytes());
 
-        let mut frame1 = Vec::new();
-        frame1.push(((block1.len() >> 16) & 0xff) as u8);
-        frame1.push(((block1.len() >> 8) & 0xff) as u8);
-        frame1.push((block1.len() & 0xff) as u8);
-        frame1.push(0x01); // HEADERS
-        frame1.push(0x04); // END_HEADERS
+        let frame1 = vec![
+            ((block1.len() >> 16) & 0xff) as u8,
+            ((block1.len() >> 8) & 0xff) as u8,
+            (block1.len() & 0xff) as u8,
+            0x01, // HEADERS
+            0x04, // END_HEADERS
+        ];
+        let mut frame1 = frame1;
         frame1.extend_from_slice(&1u32.to_be_bytes());
         frame1.extend_from_slice(&block1);
 
         // Frame 2: Reuses dynamic table index 63 (:authority) AND dynamic table index 62 (authorization)
         // via Indexed Header Field (0x80 | 63 = 0xbf) and (0x80 | 62 = 0xbe)
         let block2 = vec![0xbfu8, 0xbeu8];
-        let mut frame2 = Vec::new();
-        frame2.push(0);
-        frame2.push(0);
-        frame2.push(block2.len() as u8);
-        frame2.push(0x01);
-        frame2.push(0x04);
+        let mut frame2 = vec![0, 0, block2.len() as u8, 0x01, 0x04];
         frame2.extend_from_slice(&3u32.to_be_bytes());
         frame2.extend_from_slice(&block2);
 

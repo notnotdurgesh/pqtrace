@@ -1,12 +1,12 @@
 use std::collections::{HashMap, HashSet};
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Stdio;
 use std::time::Duration;
 
-use pqtrace_core::pcap::{TlsSessionObservation, analyze_pcap_bytes};
-use pqtrace_core::pqc::{DowngradeVerdict, compute_verdict};
-use pqtrace_core::remediation::{RuntimeFingerprint, suggest_remediation};
+use pqtrace_core::pcap::{analyze_pcap_bytes, TlsSessionObservation};
+use pqtrace_core::pqc::{compute_verdict, DowngradeVerdict};
+use pqtrace_core::remediation::{suggest_remediation, RuntimeFingerprint};
 use pqtrace_probe::PqcWireProber;
 use serde::{Deserialize, Serialize};
 use tokio::process::Command;
@@ -70,13 +70,8 @@ pub async fn run_docker_audit(
     let mut all_obs = Vec::new();
     for image in images {
         pull_image_with_timeout(image).await?;
-        let obs = audit_image_against_targets(
-            image,
-            &parsed_targets,
-            capture_image,
-            &remote_map,
-        )
-        .await?;
+        let obs =
+            audit_image_against_targets(image, &parsed_targets, capture_image, &remote_map).await?;
         all_obs.extend(obs);
     }
 
@@ -145,8 +140,13 @@ pub async fn run_matrix_benchmark(
             continue;
         }
 
-        match audit_image_against_targets(image, &matrix.targets, &matrix.capture_image, &remote_map)
-            .await
+        match audit_image_against_targets(
+            image,
+            &matrix.targets,
+            &matrix.capture_image,
+            &remote_map,
+        )
+        .await
         {
             Ok(obs_list) => {
                 // Match each target to its captured SNI session
@@ -157,9 +157,9 @@ pub async fn run_matrix_benchmark(
                         .flatten()
                         .unwrap_or(false);
 
-                    let matched = obs_list.iter().find(|o| {
-                        o.sni.eq_ignore_ascii_case(&t.host) && o.dst_port == t.port
-                    });
+                    let matched = obs_list
+                        .iter()
+                        .find(|o| o.sni.eq_ignore_ascii_case(&t.host) && o.dst_port == t.port);
 
                     if let Some(obs) = matched {
                         rows.push(MatrixRow {
@@ -179,7 +179,10 @@ pub async fn run_matrix_benchmark(
                             remote_supports_pqc: remote_pqc,
                             verdict: "NO_TLS_CAPTURED".into(),
                             remediation: String::new(),
-                            error: Some("target handshake not captured (DNS/TLS client error or timeout)".into()),
+                            error: Some(
+                                "target handshake not captured (DNS/TLS client error or timeout)"
+                                    .into(),
+                            ),
                         });
                     }
                 }
@@ -236,7 +239,12 @@ fn flush_reports(
         let safe = rows.iter().filter(|r| r.verdict == "QuantumSafe").count();
         let errors = rows
             .iter()
-            .filter(|r| matches!(r.verdict.as_str(), "ERROR" | "PULL_FAILED" | "NO_TLS_CAPTURED"))
+            .filter(|r| {
+                matches!(
+                    r.verdict.as_str(),
+                    "ERROR" | "PULL_FAILED" | "NO_TLS_CAPTURED"
+                )
+            })
             .count();
         let mut md = format!(
             "# State of Container PQC Downgrades (`pqtrace` Matrix)\n\n\
@@ -304,9 +312,7 @@ async fn pull_image_with_timeout(image: &str) -> Result<(), String> {
         }
     }
 
-    let fut = Command::new("docker")
-        .args(["pull", "-q", image])
-        .output();
+    let fut = Command::new("docker").args(["pull", "-q", image]).output();
     let out = tokio::time::timeout(PULL_TIMEOUT, fut)
         .await
         .map_err(|_| format!("docker pull timed out after {}s", PULL_TIMEOUT.as_secs()))?
@@ -396,7 +402,10 @@ async fn audit_image_against_targets(
 
     if let Ok(out) = start_cap {
         if !out.status.success() {
-            let _ = Command::new("docker").args(["rm", "-f", &target_name]).output().await;
+            let _ = Command::new("docker")
+                .args(["rm", "-f", &target_name])
+                .output()
+                .await;
             let _ = fs::remove_dir_all(&temp_dir);
             return Err(format!(
                 "docker capture sidecar {} failed: {}",
@@ -494,7 +503,7 @@ fn build_batch_tls_trigger(targets: &[MatrixTarget]) -> String {
 
     let java_list = targets
         .iter()
-        .map(|t| format!("new String[]{{\"\",\"\"}}").replace("\"\",\"\"", &format!("\"{}\",\"{}\"", t.host, t.port)))
+        .map(|t| format!("new String[]{{\"{}\",\"{}\"}}", t.host, t.port))
         .collect::<Vec<_>>()
         .join(",");
 
@@ -558,7 +567,7 @@ fi"#
     )
 }
 
-fn normalize_docker_volume_path(p: &PathBuf) -> String {
+fn normalize_docker_volume_path(p: &Path) -> String {
     p.to_string_lossy().replace('\\', "/")
 }
 

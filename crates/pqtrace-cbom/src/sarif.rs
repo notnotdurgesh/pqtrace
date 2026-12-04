@@ -117,7 +117,9 @@ pub fn build_sarif_report(
                     },
                     locations: vec![SarifLocation {
                         physical_location: SarifPhysicalLocation {
-                            artifact_location: SarifArtifactLocation { uri: artifact_uri.clone() },
+                            artifact_location: SarifArtifactLocation {
+                                uri: artifact_uri.clone(),
+                            },
                         },
                     }],
                 });
@@ -134,7 +136,9 @@ pub fn build_sarif_report(
                     },
                     locations: vec![SarifLocation {
                         physical_location: SarifPhysicalLocation {
-                            artifact_location: SarifArtifactLocation { uri: artifact_uri.clone() },
+                            artifact_location: SarifArtifactLocation {
+                                uri: artifact_uri.clone(),
+                            },
                         },
                     }],
                 });

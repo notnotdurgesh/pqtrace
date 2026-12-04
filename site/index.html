@@ -324,12 +324,14 @@
     function dockerfileSnippet(image, verdict) {
       if (verdict !== "SilentClientDowngrade") return null;
       const low = image.toLowerCase();
-      if (low.startsWith("node:18") || low.startsWith("node:20")) return "FROM node:22.20-slim";
+      if (low.startsWith("node:18") || low.startsWith("node:20")) {
+        return low.includes("alpine") ? "FROM node:22.20-alpine" : "FROM node:22.20-slim";
+      }
       if (low.startsWith("python:3.11") || low.startsWith("python:3.12")) return "FROM python:3.13-slim";
       if (low.startsWith("golang:1.22") || low.startsWith("golang:1.23")) return "FROM golang:1.24-alpine";
-      if (low.startsWith("ubuntu:22.04")) return "FROM ubuntu:24.04";
+      if (low.startsWith("ubuntu:")) return "FROM debian:trixie-slim";
       if (low.startsWith("debian:bookworm") || low.startsWith("debian:bullseye")) return "FROM debian:trixie-slim";
-      if (low.startsWith("alpine:3.19") || low.startsWith("alpine:3.20")) return "FROM alpine:3.24";
+      if (low.startsWith("alpine:3.19") || low.startsWith("alpine:3.20") || low.startsWith("alpine:3.21")) return "FROM alpine:3.24";
       return "RUN apt-get update && apt-get install -y openssl (>=3.5)";
     }
 

@@ -1,13 +1,16 @@
 use std::sync::{Arc, Mutex};
 
 use clap::Parser;
-use pqtrace_server::{AppState, build_router, init_db};
+use pqtrace_server::{build_router, init_db, AppState};
 use rusqlite::Connection;
 use tokio::net::TcpListener;
 use tracing_subscriber::EnvFilter;
 
 #[derive(Parser)]
-#[command(name = "pqtrace-server", about = "pqtrace Control Plane Telemetry Collector & CBOM Aggregator")]
+#[command(
+    name = "pqtrace-server",
+    about = "pqtrace Control Plane Telemetry Collector & CBOM Aggregator"
+)]
 struct Args {
     #[arg(long, default_value = "127.0.0.1:8080")]
     listen: String,

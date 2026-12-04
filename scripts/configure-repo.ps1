@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
     Configures all GitHub repository URLs, installer commands, container image registries,
-    and Enterprise Pilot contact links in a single command before `git push`.
+    and Enterprise Pilot / security contact links across the repository in a single command.
 
 .EXAMPLE
     .\scripts\configure-repo.ps1 -Handle acme-sec -ContactEmail security@acme.dev
@@ -12,7 +12,11 @@ param(
     [string]$Handle,
 
     [Parameter(Mandatory = $true)]
-    [string]$ContactEmail
+    [string]$ContactEmail,
+
+    [string]$FromHandle = "notnotdurgesh",
+
+    [string]$FromEmail = "durgesh.coco@gmail.com"
 )
 
 $ErrorActionPreference = "Stop"
@@ -29,15 +33,20 @@ if ($cleanEmail -notmatch "^[^@\s]+@[^@\s]+\.[^@\s]+$") {
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $lowerHandle = $cleanHandle.ToLowerInvariant()
+$lowerFromHandle = $FromHandle.Trim().TrimStart("@").ToLowerInvariant()
 $utf8NoBom = [System.Text.UTF8Encoding]::new($false)
 
 $targetFiles = @(
     "Cargo.toml",
     "README.md",
+    "SECURITY.md",
+    "CONTRIBUTING.md",
     "dist-workspace.toml",
     "action/action.yml",
     "sdks/ts-jwt-bridge/package.json",
+    "sdks/ts-jwt-bridge/README.md",
     "sdks/py-pqtrace-jwt/pyproject.toml",
+    "sdks/py-pqtrace-jwt/README.md",
     "site/index.html",
     "charts/pqtrace-agent/Chart.yaml",
     "charts/pqtrace-agent/values.yaml",
@@ -58,6 +67,14 @@ foreach ($relPath in $targetFiles) {
     $updated = $content.Replace("ghcr.io/YOUR_GITHUB_HANDLE/", "ghcr.io/$lowerHandle/")
     $updated = $updated.Replace("YOUR_GITHUB_HANDLE/pqtrace", "$cleanHandle/pqtrace")
     $updated = $updated.Replace("YOUR_CONTACT_EMAIL", $cleanEmail)
+
+    if ($FromHandle -and $FromHandle -ne $cleanHandle) {
+        $updated = $updated.Replace("ghcr.io/$lowerFromHandle/", "ghcr.io/$lowerHandle/")
+        $updated = $updated.Replace("$FromHandle/pqtrace", "$cleanHandle/pqtrace")
+    }
+    if ($FromEmail -and $FromEmail -ne $cleanEmail) {
+        $updated = $updated.Replace($FromEmail, $cleanEmail)
+    }
 
     if ($updated -ne $content) {
         [System.IO.File]::WriteAllText($fullPath, $updated, $utf8NoBom)

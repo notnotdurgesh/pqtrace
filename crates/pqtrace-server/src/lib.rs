@@ -1,18 +1,18 @@
 use std::sync::{Arc, Mutex};
 
 use axum::{
-    Json, Router,
     extract::{Query, State},
     http::StatusCode,
     response::Html,
     routing::{get, post},
+    Json, Router,
 };
 use chrono::Utc;
 use pqtrace_cbom::{build_cyclonedx_cbom, cyclonedx::CycloneDxBom};
 use pqtrace_core::http_auth::{AuthFinding, AuthKind, AuthPosture};
 use pqtrace_core::pcap::TlsSessionObservation;
 use pqtrace_core::pqc::{DowngradeVerdict, PqcPosture};
-use rusqlite::{Connection, params};
+use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -240,10 +240,10 @@ fn load_findings(
             let cluster: String = row.get(19)?;
             let posture_raw: String = row.get(10)?;
             let verdict_raw: String = row.get(15)?;
-            let posture: PqcPosture =
-                serde_json::from_str(&format!("\"{posture_raw}\"")).unwrap_or(PqcPosture::LegacyClassical);
-            let verdict: DowngradeVerdict =
-                serde_json::from_str(&format!("\"{verdict_raw}\"")).unwrap_or(DowngradeVerdict::LegacyClassical);
+            let posture: PqcPosture = serde_json::from_str(&format!("\"{posture_raw}\""))
+                .unwrap_or(PqcPosture::LegacyClassical);
+            let verdict: DowngradeVerdict = serde_json::from_str(&format!("\"{verdict_raw}\""))
+                .unwrap_or(DowngradeVerdict::LegacyClassical);
             let remote_pqc: Option<i32> = row.get(14)?;
 
             Ok((
@@ -363,9 +363,12 @@ async fn get_fleet_cbom(
         .db
         .lock()
         .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
-    let resp = load_findings(&conn, None, None)
-        .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e))?;
-    Ok(Json(build_cyclonedx_cbom(&resp.tls_findings, &resp.auth_findings)))
+    let resp =
+        load_findings(&conn, None, None).map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e))?;
+    Ok(Json(build_cyclonedx_cbom(
+        &resp.tls_findings,
+        &resp.auth_findings,
+    )))
 }
 
 #[cfg(test)]

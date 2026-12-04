@@ -63,6 +63,8 @@ pub async fn post_telemetry(
     if status_line.contains(" 200 ") || status_line.contains(" 201 ") {
         Ok(())
     } else {
-        Err(format!("pqtrace-server returned unexpected status: {status_line}"))
+        Err(format!(
+            "pqtrace-server returned unexpected status: {status_line}"
+        ))
     }
 }

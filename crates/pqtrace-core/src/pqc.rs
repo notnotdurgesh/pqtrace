@@ -36,8 +36,8 @@ pub enum DowngradeVerdict {
 /// Classify an IANA TLS NamedGroup codepoint into its PQC posture.
 pub fn classify_named_group(group_id: u16) -> PqcPosture {
     match group_id {
-        0x11ec | 0x11eb | 0x11ed => PqcPosture::HybridPostQuantum,
-        0x0200 | 0x0201 | 0x0202 => PqcPosture::PurePostQuantum,
+        0x11eb..=0x11ed => PqcPosture::HybridPostQuantum,
+        0x0200..=0x0202 => PqcPosture::PurePostQuantum,
         0x001d | 0x0017 => PqcPosture::Priority1EccExit,
         _ => PqcPosture::LegacyClassical,
     }
@@ -104,7 +104,9 @@ pub fn compute_verdict(
     remote_supports_pqc: Option<bool>,
 ) -> DowngradeVerdict {
     match posture {
-        PqcPosture::HybridPostQuantum | PqcPosture::PurePostQuantum => DowngradeVerdict::QuantumSafe,
+        PqcPosture::HybridPostQuantum | PqcPosture::PurePostQuantum => {
+            DowngradeVerdict::QuantumSafe
+        }
         PqcPosture::Priority1EccExit => {
             if remote_supports_pqc == Some(true) {
                 DowngradeVerdict::SilentClientDowngrade

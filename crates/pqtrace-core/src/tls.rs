@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-use crate::pqc::{PqcPosture, STANDARD_TCP_MSS, classify_named_group, named_group_name};
+use crate::pqc::{classify_named_group, named_group_name, PqcPosture, STANDARD_TCP_MSS};
 
 /// SHA-256("HelloRetryRequest") magic random bytes defined in RFC 8446 Section 4.1.3.
 pub const HELLO_RETRY_REQUEST_RANDOM: [u8; 32] = [
@@ -91,7 +91,8 @@ fn read_u24(buf: &[u8], pos: &mut usize) -> Result<usize, TlsParseError> {
     if *pos + 3 > buf.len() {
         return Err(TlsParseError::Truncated);
     }
-    let val = ((buf[*pos] as usize) << 16) | ((buf[*pos + 1] as usize) << 8) | (buf[*pos + 2] as usize);
+    let val =
+        ((buf[*pos] as usize) << 16) | ((buf[*pos + 1] as usize) << 8) | (buf[*pos + 2] as usize);
     *pos += 3;
     Ok(val)
 }
@@ -154,7 +155,8 @@ pub fn parse_tls_records_from_stream(stream: &[u8]) -> HandshakeParseOutcome {
                 }
                 0x0c => {
                     if let Some(curve) = parse_server_key_exchange_ec_curve(msg_slice) {
-                        messages.push(ParsedHandshake::ServerKeyExchangeEcCurve { named_curve: curve });
+                        messages
+                            .push(ParsedHandshake::ServerKeyExchangeEcCurve { named_curve: curve });
                     }
                 }
                 other => {
@@ -196,13 +198,15 @@ pub fn parse_client_hello(msg: &[u8]) -> Result<ClientHelloInfo, TlsParseError> 
     let _session_id = read_slice(body, &mut bpos, session_id_len)?;
 
     let cs_len = read_u16(body, &mut bpos)? as usize;
-    if cs_len % 2 != 0 {
+    if !cs_len.is_multiple_of(2) {
         return Err(TlsParseError::Malformed);
     }
     let cs_bytes = read_slice(body, &mut bpos, cs_len)?;
     let cipher_suites = cs_bytes
-        .chunks_exact(2)
-        .map(|c| u16::from_be_bytes([c[0], c[1]]))
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|c| u16::from_be_bytes(*c))
         .collect();
 
     let comp_len = *read_slice(body, &mut bpos, 1)?.first().unwrap() as usize;
@@ -418,13 +422,15 @@ fn parse_sni_extension(ext_data: &[u8]) -> Option<String> {
 fn parse_supported_groups_extension(ext_data: &[u8]) -> Result<Vec<u16>, TlsParseError> {
     let mut pos = 0usize;
     let len = read_u16(ext_data, &mut pos)? as usize;
-    if len % 2 != 0 || pos + len > ext_data.len() {
+    if !len.is_multiple_of(2) || pos + len > ext_data.len() {
         return Err(TlsParseError::Malformed);
     }
     let slice = &ext_data[pos..pos + len];
     Ok(slice
-        .chunks_exact(2)
-        .map(|c| u16::from_be_bytes([c[0], c[1]]))
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|c| u16::from_be_bytes(*c))
         .collect())
 }
 
@@ -433,12 +439,14 @@ fn parse_client_supported_versions(ext_data: &[u8]) -> Result<Vec<u16>, TlsParse
         return Err(TlsParseError::Truncated);
     }
     let len = ext_data[0] as usize;
-    if len % 2 != 0 || 1 + len > ext_data.len() {
+    if !len.is_multiple_of(2) || 1 + len > ext_data.len() {
         return Err(TlsParseError::Malformed);
     }
     Ok(ext_data[1..1 + len]
-        .chunks_exact(2)
-        .map(|c| u16::from_be_bytes([c[0], c[1]]))
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|c| u16::from_be_bytes(*c))
         .collect())
 }
 
@@ -511,12 +519,12 @@ pub fn build_tls13_client_hello_record(
             ks_entries.extend_from_slice(&x);
         } else if group == 0x11ec && klen == 1216 {
             // 1184B ML-KEM-768 ek (0x42 bytes -> every 12-bit coeff < 3329) || 32B X25519 basepoint
-            ks_entries.extend(std::iter::repeat(0x42u8).take(1184));
+            ks_entries.extend(std::iter::repeat_n(0x42u8, 1184));
             let mut x = [0u8; 32];
             x[0] = 9;
             ks_entries.extend_from_slice(&x);
         } else {
-            ks_entries.extend(std::iter::repeat(0x42u8).take(klen));
+            ks_entries.extend(std::iter::repeat_n(0x42u8, klen));
         }
     }
     extensions.extend_from_slice(&EXT_KEY_SHARE.to_be_bytes());
@@ -535,7 +543,7 @@ pub fn build_tls13_client_hello_record(
     if key_shares.iter().any(|(g, _)| *g == 0x11ec || *g == 0x11eb) {
         extensions.extend_from_slice(&0x0015u16.to_be_bytes());
         extensions.extend_from_slice(&160u16.to_be_bytes());
-        extensions.extend(std::iter::repeat(0x00u8).take(160));
+        extensions.extend(std::iter::repeat_n(0x00u8, 160));
     }
 
     let mut body = Vec::new();
@@ -588,7 +596,7 @@ pub fn build_tls13_server_hello_record(
         extensions.extend_from_slice(&((4 + key_exchange_len) as u16).to_be_bytes());
         extensions.extend_from_slice(&selected_group.to_be_bytes());
         extensions.extend_from_slice(&(key_exchange_len as u16).to_be_bytes());
-        extensions.extend(std::iter::repeat(0x55u8).take(key_exchange_len));
+        extensions.extend(std::iter::repeat_n(0x55u8, key_exchange_len));
     }
 
     let mut body = Vec::new();

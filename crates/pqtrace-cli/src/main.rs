@@ -4,7 +4,7 @@ mod telemetry;
 
 use std::collections::HashMap;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::{Arc, Mutex};
 
@@ -12,11 +12,11 @@ use clap::{Parser, Subcommand, ValueEnum};
 use comfy_table::{Cell, Color, Table};
 use pqtrace_cbom::{build_cyclonedx_cbom, build_sarif_report, export_prometheus_metrics};
 use pqtrace_core::http_auth::AuthFinding;
-use pqtrace_core::pcap::{TlsSessionObservation, analyze_pcap_bytes};
-use pqtrace_core::pqc::{DowngradeVerdict, PqcPosture, compute_verdict};
-use pqtrace_core::remediation::{RuntimeFingerprint, suggest_remediation};
-use pqtrace_probe::{ProbeConfig, PqcWireProber};
-use pqtrace_server::{AppState, build_router, init_db};
+use pqtrace_core::pcap::{analyze_pcap_bytes, TlsSessionObservation};
+use pqtrace_core::pqc::{compute_verdict, DowngradeVerdict, PqcPosture};
+use pqtrace_core::remediation::{suggest_remediation, RuntimeFingerprint};
+use pqtrace_probe::{PqcWireProber, ProbeConfig};
+use pqtrace_server::{build_router, init_db, AppState};
 use rusqlite::Connection;
 use tokio::net::TcpListener;
 
@@ -95,7 +95,7 @@ enum Commands {
         #[arg(long, default_value = "pqtrace-pcap")]
         node_name: String,
     },
-    /// Audit Docker Hub / local container images via a cross-platform --network container:<id> capture sidecar
+    /// Audit Docker Hub / local container images via a cross-platform `--network container:<id>` capture sidecar
     DockerAudit {
         images: Vec<String>,
         #[arg(long, default_value = "api.openai.com:443")]
@@ -565,9 +565,7 @@ async fn run_docker_audit_cmd(
                     "{}",
                     serde_json::to_string_pretty(&rows).unwrap_or_default()
                 );
-                if fail_on_downgrade
-                    && rows.iter().any(|r| r.verdict == "SilentClientDowngrade")
-                {
+                if fail_on_downgrade && rows.iter().any(|r| r.verdict == "SilentClientDowngrade") {
                     return ExitCode::from(2);
                 }
                 return ExitCode::SUCCESS;
@@ -608,7 +606,7 @@ async fn run_docker_audit_cmd(
 }
 
 fn run_fix_repo(
-    path: &PathBuf,
+    path: &Path,
     apply: bool,
     diff: bool,
     pr_body: Option<PathBuf>,
@@ -647,7 +645,14 @@ fn run_fix_repo(
                 return ExitCode::SUCCESS;
             }
             let mut table = Table::new();
-            table.set_header(vec!["File", "Line", "Kind", "Current", "Replacement", "Applied"]);
+            table.set_header(vec![
+                "File",
+                "Line",
+                "Kind",
+                "Current",
+                "Replacement",
+                "Applied",
+            ]);
             for f in &summary.fixes {
                 table.add_row(vec![
                     Cell::new(&f.file),
@@ -811,9 +816,7 @@ fn print_tables(tls_sessions: &[TlsSessionObservation], auth_findings: &[AuthFin
             DowngradeVerdict::SilentClientDowngrade => {
                 Cell::new("SILENT_CLIENT_DOWNGRADE").fg(Color::Red)
             }
-            DowngradeVerdict::Priority1EccExit => {
-                Cell::new("PRIORITY1_ECC_EXIT").fg(Color::Yellow)
-            }
+            DowngradeVerdict::Priority1EccExit => Cell::new("PRIORITY1_ECC_EXIT").fg(Color::Yellow),
             DowngradeVerdict::LegacyClassical => Cell::new("LEGACY_CLASSICAL").fg(Color::Yellow),
             DowngradeVerdict::EchOuterSniOnly => Cell::new("ECH_OUTER_SNI").fg(Color::Cyan),
         };

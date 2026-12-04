@@ -23,8 +23,8 @@
 - Single-page zero-CDN web dashboard at `GET /` (`pqtrace server --port 8080`) + CLI `--endpoint` / `PQTRACE_ENDPOINT` telemetry shipping
 - Expanded `bench/matrix.toml` (30+ Docker images x 20+ developer APIs) with `--report-md` & `--report-json` leaderboard outputs
 - Cross-platform `cargo-dist` release automation (`.github/workflows/release.yml`, `dist-workspace.toml`) & prebuilt binary caching in `action/action.yml`
-## Milestone 5: Launch Readiness, 32×21 Leaderboard, Repo Auto-Fixer & Helm Chart (Complete)
-- Hardened `docker-audit --matrix` (single pull per unique image, graceful timeouts, incremental JSON/MD flush) and executed the 32×21 empirical leaderboard (`bench/results/FULL_LEADERBOARD.md`, `bench/results/full_leaderboard.json`)
+## Milestone 5: Launch Readiness, 33×21 Leaderboard, Repo Auto-Fixer & Helm Chart (Complete)
+- Hardened `docker-audit --matrix` (single pull per unique image, graceful timeouts, incremental JSON/MD flush) and executed the 33×21 empirical leaderboard (`bench/results/FULL_LEADERBOARD.md`, `bench/results/full_leaderboard.json`)
 - Zero-dependency public leaderboard microsite (`site/index.html`, `site/data.js`, `site/leaderboard.json`) working over both HTTP and `file://`
 - `pqtrace fix-repo` automated remediation for multi-stage `Dockerfile*` base images and AWS ALB/CloudFront Terraform TLS policies (`--diff`, `--apply`, `--pr-body`)
 - Production Kubernetes Helm chart (`charts/pqtrace-agent`) with least-privilege eBPF `DaemonSet` (`BPF`, `NET_ADMIN`, `PERFMON`)

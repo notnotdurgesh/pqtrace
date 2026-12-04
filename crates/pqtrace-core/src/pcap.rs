@@ -4,10 +4,14 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-use crate::http_auth::{AuthFinding, inspect_http_payload};
-use crate::pqc::{DowngradeVerdict, PqcPosture, classify_named_group, compute_verdict, named_group_name};
+use crate::http_auth::{inspect_http_payload, AuthFinding};
+use crate::pqc::{
+    classify_named_group, compute_verdict, named_group_name, DowngradeVerdict, PqcPosture,
+};
 use crate::reassembly::{FlowKey, TcpHandshakeReassembler, TcpSegment};
-use crate::tls::{ClientHelloInfo, ParsedHandshake, ServerHelloInfo, parse_tls_records_from_stream};
+use crate::tls::{
+    parse_tls_records_from_stream, ClientHelloInfo, ParsedHandshake, ServerHelloInfo,
+};
 
 #[derive(Debug, Error)]
 pub enum PcapError {
@@ -62,7 +66,7 @@ pub fn analyze_pcap_bytes(data: &[u8]) -> Result<PcapAnalysisResult, PcapError> 
         return Err(PcapError::Truncated);
     }
 
-    let packets = if &data[0..4] == &[0x0a, 0x0d, 0x0d, 0x0a] {
+    let packets = if data[0..4] == [0x0a, 0x0d, 0x0d, 0x0a] {
         read_pcapng_packets(data)?
     } else {
         read_classic_pcap_packets(data)?
@@ -224,8 +228,11 @@ fn read_pcapng_packets(data: &[u8]) -> Result<Vec<(u32, &[u8])>, PcapError> {
     let mut out = Vec::new();
 
     while pos + 12 <= data.len() {
-        let block_type = u32::from_le_bytes([data[pos], data[pos + 1], data[pos + 2], data[pos + 3]]);
-        let block_len = u32::from_le_bytes([data[pos + 4], data[pos + 5], data[pos + 6], data[pos + 7]]) as usize;
+        let block_type =
+            u32::from_le_bytes([data[pos], data[pos + 1], data[pos + 2], data[pos + 3]]);
+        let block_len =
+            u32::from_le_bytes([data[pos + 4], data[pos + 5], data[pos + 6], data[pos + 7]])
+                as usize;
         if block_len < 12 || pos + block_len > data.len() {
             break;
         }
@@ -365,8 +372,11 @@ fn extract_tcp_segment(link_type: u32, pkt: &[u8]) -> Option<(FlowKey, u32, u8, 
     ))
 }
 
+/// Packet tuple `(src_ip, src_port, dst_ip, dst_port, tcp_seq, tcp_flags, payload)` for [`build_synthetic_pcap`].
+pub type SyntheticPacket<'a> = (Ipv4Addr, u16, Ipv4Addr, u16, u32, u8, &'a [u8]);
+
 /// Helper to build a classic `.pcap` byte buffer from Ethernet+IPv4+TCP frames (used for tests & demo fixtures).
-pub fn build_synthetic_pcap(packets: &[(Ipv4Addr, u16, Ipv4Addr, u16, u32, u8, &[u8])]) -> Vec<u8> {
+pub fn build_synthetic_pcap(packets: &[SyntheticPacket<'_>]) -> Vec<u8> {
     let mut out = Vec::new();
     // Global header (little-endian microsecond Ethernet)
     out.extend_from_slice(&0xa1b2c3d4u32.to_le_bytes());
@@ -377,7 +387,9 @@ pub fn build_synthetic_pcap(packets: &[(Ipv4Addr, u16, Ipv4Addr, u16, u32, u8, &
     out.extend_from_slice(&65535u32.to_le_bytes());
     out.extend_from_slice(&1u32.to_le_bytes()); // LINKTYPE_ETHERNET
 
-    for (idx, &(src_ip, src_port, dst_ip, dst_port, seq, flags, payload)) in packets.iter().enumerate() {
+    for (idx, &(src_ip, src_port, dst_ip, dst_port, seq, flags, payload)) in
+        packets.iter().enumerate()
+    {
         let mut frame = Vec::with_capacity(14 + 20 + 20 + payload.len());
         // Ethernet header
         frame.extend_from_slice(&[0x00, 0x11, 0x22, 0x33, 0x44, 0x55]);
@@ -458,7 +470,15 @@ mod tests {
             // Flow 2 arrives out of order: ch2_b before ch2_a!
             (client_ip, 40002, anthropic_ip, 443, 5000, 0x02, &[]),
             (anthropic_ip, 443, client_ip, 40002, 8000, 0x12, &[]),
-            (client_ip, 40002, anthropic_ip, 443, 5001 + 1200, 0x18, ch2_b),
+            (
+                client_ip,
+                40002,
+                anthropic_ip,
+                443,
+                5001 + 1200,
+                0x18,
+                ch2_b,
+            ),
             (client_ip, 40002, anthropic_ip, 443, 5001, 0x18, ch2_a),
             (anthropic_ip, 443, client_ip, 40002, 8001, 0x18, &sh2),
         ]);
@@ -533,22 +553,54 @@ mod tests {
             (hrr_server, 443, client_ip, 51001, 2000, 0x02, &[]),
             (client_ip, 51001, hrr_server, 443, 1001, 0x18, &ch_a1),
             (hrr_server, 443, client_ip, 51001, 2001, 0x18, &hrr_a),
-            (client_ip, 51001, hrr_server, 443, 1001 + ch_a1.len() as u32, 0x18, &ch_a2),
-            (hrr_server, 443, client_ip, 51001, 2001 + hrr_a.len() as u32, 0x18, &sh_a),
+            (
+                client_ip,
+                51001,
+                hrr_server,
+                443,
+                1001 + ch_a1.len() as u32,
+                0x18,
+                &ch_a2,
+            ),
+            (
+                hrr_server,
+                443,
+                client_ip,
+                51001,
+                2001 + hrr_a.len() as u32,
+                0x18,
+                &sh_a,
+            ),
             (client_ip, 51002, tls12_server, 443, 3000, 0x02, &[]),
             (tls12_server, 443, client_ip, 51002, 4000, 0x02, &[]),
             (client_ip, 51002, tls12_server, 443, 3001, 0x18, &ch_b),
             (tls12_server, 443, client_ip, 51002, 4001, 0x18, &sh_b_rec),
-            (tls12_server, 443, client_ip, 51002, 4001 + sh_b_rec.len() as u32, 0x18, &ske_rec),
+            (
+                tls12_server,
+                443,
+                client_ip,
+                51002,
+                4001 + sh_b_rec.len() as u32,
+                0x18,
+                &ske_rec,
+            ),
         ]);
 
         let res = analyze_pcap_bytes(&pcap).unwrap();
-        let hrr_obs = res.tls_sessions.iter().find(|s| s.sni == "hrr-pqc.example.com").unwrap();
+        let hrr_obs = res
+            .tls_sessions
+            .iter()
+            .find(|s| s.sni == "hrr-pqc.example.com")
+            .unwrap();
         assert_eq!(hrr_obs.negotiated_group_id, 0x11eb);
         assert_eq!(hrr_obs.negotiated_group_name, "SecP256r1MLKEM768");
         assert_eq!(hrr_obs.posture, PqcPosture::HybridPostQuantum);
 
-        let t12_obs = res.tls_sessions.iter().find(|s| s.sni == "legacy12.example.com").unwrap();
+        let t12_obs = res
+            .tls_sessions
+            .iter()
+            .find(|s| s.sni == "legacy12.example.com")
+            .unwrap();
         assert_eq!(t12_obs.negotiated_version, 0x0303);
         assert_eq!(t12_obs.negotiated_group_id, 0x0017);
         assert_eq!(t12_obs.negotiated_group_name, "secp256r1");
