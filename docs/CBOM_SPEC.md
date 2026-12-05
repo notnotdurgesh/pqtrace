@@ -12,7 +12,10 @@ Every observed cryptographic asset is represented with `"type": "cryptographic-a
    - Symmetric Webhooks (`primitive: "mac"`, `HMAC-SHA256` -> `classicalSecurityLevel: 256`, `nistQuantumSecurityLevel: 1` under Grover's bound).
 2. **Protocol Components** (`assetType: "protocol"`):
    - One entry per `(container_image, sni, negotiated_group)` session (`type: "tls"`, `version: "1.3"` or `"1.2"`), linked via `dependencies` to its underlying algorithm `bom-ref`.
-   - Carries `properties` metadata for `pqtrace:verdict`, `pqtrace:remote_supports_pqc`, `pqtrace:ech_detected`, `pqtrace:remediation`, and `pqtrace:exceeds_single_mss`.
+   - Carries `properties` metadata for `pqtrace:verdict`, `pqtrace:remote_supports_pqc`, `pqtrace:ech_detected`, `pqtrace:remediation`, `pqtrace:exceeds_single_mss`, `pqtrace:cluster`, `pqtrace:namespace`, `pqtrace:pod_name`, `pqtrace:container_id`, and `pqtrace:runtime_lib`.
+3. **Cryptographic Attestation (`signature`, v0.2.0)**:
+   - Passing `--sign-cbom` (`--sign-alg ml-dsa-65|es384`, plus optional `--sign-key <pem_or_jwk_path>`) attaches a top-level `signature` object containing `algorithm`, `keyId` (RFC 7638 thumbprint), `publicKey` (`kty: "AKP"` or `kty: "EC"`), `digest` (SHA-256 hex of RFC 8785 canonical unsigned BOM JSON), and `value`.
+   - Enterprise auditors verify CBOM integrity offline via `pqtrace verify-cbom <cbom.json>` (exit `0` on valid, `1` on tampered or unsigned).
 
 ---
 

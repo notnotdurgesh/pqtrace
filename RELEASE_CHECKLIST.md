@@ -1,4 +1,4 @@
-# `pqtrace` v0.1.0 Launch & Release Checklist
+# `pqtrace` v0.2.0 Launch & Release Checklist
 
 Follow these steps in order when ready to tag a release, push to GitHub, publish packages, and deploy the public leaderboard site.
 
@@ -22,10 +22,10 @@ git push -u origin main
 ## 2. Trigger Automated Cross-Platform Binary Release (`cargo-dist`)
 
 ```bash
-git tag v0.1.0
-git push origin v0.1.0
+git tag v0.2.0
+git push origin v0.2.0
 ```
-This triggers [`.github/workflows/release.yml`](.github/workflows/release.yml) to build Linux (`x86_64`, `aarch64`), macOS (`x86_64`, `aarch64`), and Windows (`x86_64`) archives, `SHA256SUMS.txt`, `pqtrace-installer.sh`, and `pqtrace-installer.ps1`.
+This triggers [`.github/workflows/release.yml`](.github/workflows/release.yml) to build Linux (`x86_64`, `aarch64`), macOS (`x86_64`, `aarch64`), and Windows (`x86_64`) archives, `SHA256SUMS.txt`, `pqtrace-installer.sh`, and `pqtrace-installer.ps1`, and [`.github/workflows/containers.yml`](.github/workflows/containers.yml) to publish multi-arch (`linux/amd64`, `linux/arm64`) images to `ghcr.io/notnotdurgesh/pqtrace-agent` and `ghcr.io/notnotdurgesh/pqtrace-server`.
 
 ---
 
@@ -79,4 +79,5 @@ In **Settings → Pages → Build and deployment**, set **Source** to **GitHub A
 
 - Verify `curl -LsSf https://github.com/notnotdurgesh/pqtrace/releases/latest/download/pqtrace-installer.sh | sh`
 - Verify `irm https://github.com/notnotdurgesh/pqtrace/releases/latest/download/pqtrace-installer.ps1 | iex`
+- Verify `docker pull ghcr.io/notnotdurgesh/pqtrace-agent:0.2.0` and `docker pull ghcr.io/notnotdurgesh/pqtrace-server:0.2.0`
 - Verify `helm lint ./charts/pqtrace-agent` on a Linux CI runner or workstation with Helm installed.

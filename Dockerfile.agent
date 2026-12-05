@@ -1,0 +1,47 @@
+# syntax=docker/dockerfile:1.7
+# Multi-stage, multi-arch (linux/amd64, linux/arm64) production eBPF DaemonSet image
+# Compiles pqtrace-ebpf (bpfel-unknown-none) and embeds it inside pqtrace-cli via --features embed-ebpf.
+
+FROM rust:bookworm AS ebpf-builder
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    curl zstd clang llvm libelf-dev pkg-config && \
+    rm -rf /var/lib/apt/lists/*
+
+RUN rustup toolchain install nightly --component rust-src && \
+    ARCH="$(uname -m)" && \
+    curl -fsSL "https://github.com/aya-rs/bpf-linker/releases/latest/download/bpf-linker-${ARCH}-unknown-linux-musl.tar.zst" \
+      | tar --zstd -xf - -C /usr/local/bin && \
+    chmod +x /usr/local/bin/bpf-linker
+
+WORKDIR /src
+COPY Cargo.toml Cargo.lock ./
+COPY crates/pqtrace-ebpf-common ./crates/pqtrace-ebpf-common
+COPY crates/pqtrace-ebpf ./crates/pqtrace-ebpf
+
+RUN cargo +nightly build --release \
+    --manifest-path crates/pqtrace-ebpf/Cargo.toml \
+    --target bpfel-unknown-none \
+    -Z build-std=core
+
+FROM rust:bookworm AS cli-builder
+
+WORKDIR /src
+COPY Cargo.toml Cargo.lock ./
+COPY README.md ./
+COPY crates ./crates
+COPY --from=ebpf-builder /src/crates/pqtrace-ebpf/target/bpfel-unknown-none/release/pqtrace-ebpf /src/target/bpfel-unknown-none/release/pqtrace-ebpf
+
+ENV PQTRACE_EBPF_OBJ=/src/target/bpfel-unknown-none/release/pqtrace-ebpf
+RUN cargo build --release -p pqtrace-cli --features embed-ebpf
+
+FROM debian:bookworm-slim AS runtime
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates libelf1 libbpf1 zlib1g && \
+    rm -rf /var/lib/apt/lists/*
+
+COPY --from=cli-builder /src/target/release/pqtrace /usr/local/bin/pqtrace
+
+ENTRYPOINT ["/usr/local/bin/pqtrace"]
+CMD ["scan", "--iface", "eth0"]

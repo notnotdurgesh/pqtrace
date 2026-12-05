@@ -1,70 +1,52 @@
 use pqtrace_core::http_auth::AuthFinding;
 use pqtrace_core::pcap::TlsSessionObservation;
 use pqtrace_server::TelemetryBatch;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::TcpStream;
 
-/// Sends telemetry findings to `pqtrace-server` (`POST /v1/telemetry`) using pure-Rust HTTP/1.1 over Tokio.
+/// Sends telemetry findings to `pqtrace-server` (`POST /v1/telemetry`) using HTTP(S) via `reqwest`,
+/// optionally attaching a Bearer API key (`Authorization: Bearer <key>`).
 pub async fn post_telemetry(
     endpoint: &str,
     cluster: &str,
+    namespace: Option<&str>,
     node_name: &str,
+    api_key: Option<&str>,
     tls_sessions: &[TlsSessionObservation],
     auth_findings: &[AuthFinding],
 ) -> Result<(), String> {
     let trimmed = endpoint.trim().trim_end_matches('/');
-    let rest = trimmed
-        .strip_prefix("http://")
-        .ok_or_else(|| format!("unsupported endpoint scheme (expected http://...): {endpoint}"))?;
+    if !(trimmed.starts_with("http://") || trimmed.starts_with("https://")) {
+        return Err(format!(
+            "unsupported endpoint scheme (expected http:// or https://): {endpoint}"
+        ));
+    }
 
-    let (host_port, base_path) = match rest.split_once('/') {
-        Some((hp, p)) => (hp, format!("/{}", p.trim_end_matches('/'))),
-        None => (rest, String::new()),
-    };
-
-    let addr = if host_port.contains(':') {
-        host_port.to_string()
-    } else {
-        format!("{host_port}:80")
-    };
-
+    let url = format!("{trimmed}/v1/telemetry");
     let batch = TelemetryBatch {
         cluster: cluster.to_string(),
+        namespace: namespace.map(str::to_string),
         node_name: node_name.to_string(),
         tls_sessions: tls_sessions.to_vec(),
         auth_findings: auth_findings.to_vec(),
     };
-    let body = serde_json::to_vec(&batch).map_err(|e| e.to_string())?;
 
-    let path = format!("{base_path}/v1/telemetry");
-    let req = format!(
-        "POST {path} HTTP/1.1\r\nHost: {host_port}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
-        body.len()
-    );
-
-    let mut stream = TcpStream::connect(&addr)
-        .await
-        .map_err(|e| format!("failed to connect to pqtrace-server at {addr}: {e}"))?;
-    stream
-        .write_all(req.as_bytes())
-        .await
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(10))
+        .build()
         .map_err(|e| e.to_string())?;
-    stream.write_all(&body).await.map_err(|e| e.to_string())?;
-    stream.flush().await.map_err(|e| e.to_string())?;
 
-    let mut resp = Vec::new();
-    let _ = stream.read_to_end(&mut resp).await;
-    let status_line = String::from_utf8_lossy(&resp)
-        .lines()
-        .next()
-        .unwrap_or("")
-        .to_string();
+    let mut req = client.post(&url).json(&batch);
+    if let Some(key) = api_key.map(str::trim).filter(|k| !k.is_empty()) {
+        req = req.bearer_auth(key);
+    }
 
-    if status_line.contains(" 200 ") || status_line.contains(" 201 ") {
+    let resp = req
+        .send()
+        .await
+        .map_err(|e| format!("failed to connect to pqtrace-server at {url}: {e}"))?;
+
+    if resp.status().is_success() {
         Ok(())
     } else {
-        Err(format!(
-            "pqtrace-server returned unexpected status: {status_line}"
-        ))
+        Err(format!("pqtrace-server returned HTTP {}", resp.status()))
     }
 }

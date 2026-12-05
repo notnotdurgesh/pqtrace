@@ -11,8 +11,8 @@ Thank you for contributing to `pqtrace`! Before opening a pull request, please r
 - `crates/pqtrace-cbom` — CycloneDX 1.6 CBOM, GitHub SARIF v2.1.0, and Prometheus exporters
 - `crates/pqtrace-ebpf-common` — `#![no_std]` `#[repr(C)]` ABI shared with Linux Aya eBPF
 - `crates/pqtrace-ebpf` — Linux Aya eBPF TC classifier and `SSL_write` uprobe (`bpfel-unknown-none`)
-- `crates/pqtrace-server` — Axum + SQLite Control Plane collector and embedded dashboard
-- `crates/pqtrace-cli` — `pqtrace` CLI binary (`demo`, `probe`, `scan-pcap`, `docker-audit`, `fix-repo`, `server`, `scan`)
+- `crates/pqtrace-server` — Axum + SQLite/PostgreSQL Control Plane collector, Bearer auth, webhooks, and embedded dashboard
+- `crates/pqtrace-cli` — `pqtrace` CLI binary (`demo`, `probe`, `scan-pcap`, `docker-audit`, `fix-repo`, `server`, `scan`, `verify-cbom`)
 - `sdks/ts-jwt-bridge` — `@pqtrace/jwt-bridge` TypeScript RFC 9964 dual-signing SDK
 - `sdks/py-pqtrace-jwt` — `pqtrace-jwt` Python RFC 9964 dual-signing SDK
 - `charts/pqtrace-agent` — Kubernetes Helm chart (Aya eBPF DaemonSet + Control Plane)

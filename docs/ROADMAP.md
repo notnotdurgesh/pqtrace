@@ -29,3 +29,9 @@
 - `pqtrace fix-repo` automated remediation for multi-stage `Dockerfile*` base images and AWS ALB/CloudFront Terraform TLS policies (`--diff`, `--apply`, `--pr-body`)
 - Production Kubernetes Helm chart (`charts/pqtrace-agent`) with least-privilege eBPF `DaemonSet` (`BPF`, `NET_ADMIN`, `PERFMON`)
 - Verified `cargo package`, `npm pack --dry-run`, `python -m build`, and documented launch runbook (`RELEASE_CHECKLIST.md`)
+
+## Milestone 6 (v0.2.0): Enterprise Production Readiness (Complete)
+- **Multi-Arch Self-Contained Containers (`Dockerfile.agent`, `Dockerfile.server`, `.github/workflows/containers.yml`)**: `linux/amd64` + `linux/arm64` GHCR builds embedding the `bpfel-unknown-none` Aya eBPF ELF via `--features embed-ebpf` (`charts/pqtrace-agent` works out-of-the-box with zero `--ebpf-obj` flags)
+- **Live Linux Runtime Attribution (`crates/pqtrace-cli/src/linux_attr.rs`)**: Cgroup v1/v2 (`docker-`, `cri-containerd-`, `kubepods`), local containerd/Docker metadata, `/proc/<pid>/maps`, and ELF OpenSSL / Python `_ssl` / Node / Go `runtime.buildVersion` (`go1.23` vs `go1.24+`) extraction fed into `remediation` and `pqtrace-cbom`
+- **Enterprise Control Plane Hardening (`crates/pqtrace-server`)**: Bearer API-key authentication (`--api-key` / `PQTRACE_API_KEY`), `cluster` + `namespace` ingestion & dashboard filters, Slack/JSON webhook alerting (`--webhook-url` / `PQTRACE_WEBHOOK_URL`) deduplicated per `(cluster, container_image, sni)` `SilentClientDowngrade` tuple, and dual `TelemetryStore` trait supporting SQLite + PostgreSQL (`postgres://...` via `sqlx`)
+- **Cryptographically Signed CycloneDX 1.6 CBOMs & Automated PRs (`crates/pqtrace-cbom`, `pqtrace verify-cbom`, `pqtrace fix-repo --create-pr`)**: `--sign-cbom` (`--sign-key` PEM/JWK, `ML-DSA-65` / `ES384` JWK + SHA-256 canonical BOM digest), offline `pqtrace verify-cbom` verification (exit `0`/`1`), and automated remediation PR creation with Before/After CycloneDX 1.6 risk reduction tables

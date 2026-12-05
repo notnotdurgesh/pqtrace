@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>pqtrace Control Plane — NSA PP-26-4956 & PQC Fleet Dashboard</title>
+  <title>pqtrace Control Plane — NSA PP-26-4956 &amp; PQC Fleet Dashboard</title>
   <style>
     :root {
       --bg: #0b101b;
@@ -35,7 +35,7 @@
       flex-wrap: wrap;
       gap: 12px;
     }
-    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
     .brand h1 { margin: 0; font-size: 20px; letter-spacing: 0.4px; }
     .badge {
       font-size: 11px;
@@ -46,7 +46,15 @@
       border: 1px solid rgba(59,130,246,0.35);
       font-weight: 600;
     }
-    .actions { display: flex; gap: 10px; }
+    .actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    input, select {
+      background: #0b101b;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 7px 10px;
+      font-size: 13px;
+    }
     button, a.btn {
       background: var(--accent);
       color: #fff;
@@ -62,6 +70,28 @@
       background: transparent;
       border: 1px solid var(--border);
       color: var(--text);
+    }
+    .toolbar {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      align-items: center;
+      margin-bottom: 20px;
+      padding: 14px 18px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+    .toolbar label { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+    .auth-banner {
+      display: none;
+      margin-bottom: 18px;
+      padding: 12px 16px;
+      border-radius: 8px;
+      border: 1px solid rgba(245,158,11,0.45);
+      background: rgba(245,158,11,0.12);
+      color: #fde68a;
+      font-size: 13px;
     }
     main { max-width: 1280px; margin: 0 auto; padding: 24px 28px 48px; }
     .grid {
@@ -111,15 +141,48 @@
   <header>
     <div class="brand">
       <h1>pqtrace Control Plane</h1>
-      <span class="badge">NSA PP-26-4956 &amp; RFC 10024</span>
+      <span class="badge">v0.2.0 · NSA PP-26-4956 &amp; RFC 10024</span>
     </div>
     <div class="actions">
+      <input id="api-token" type="password" placeholder="Bearer API Key (optional)" style="width:210px;" />
+      <button class="secondary" onclick="saveToken()">Connect</button>
       <button class="secondary" onclick="refreshAll()">Refresh</button>
-      <a class="btn" href="/v1/cbom" download="pqtrace-fleet-cbom-1.6.json">Download CycloneDX 1.6 CBOM</a>
+      <button onclick="downloadCbom()">Download CycloneDX 1.6 CBOM</button>
     </div>
   </header>
 
   <main>
+    <div id="auth-banner" class="auth-banner">
+      Authentication required (HTTP 401). Enter the Control Plane Bearer API key in the header and click <strong>Connect</strong>.
+    </div>
+
+    <section class="toolbar">
+      <label>
+        Cluster:
+        <select id="filter-cluster" onchange="refreshAll()">
+          <option value="">All Clusters</option>
+        </select>
+      </label>
+      <label>
+        Namespace:
+        <select id="filter-namespace" onchange="refreshAll()">
+          <option value="">All Namespaces</option>
+        </select>
+      </label>
+      <label>
+        Verdict:
+        <select id="filter-verdict" onchange="refreshAll()">
+          <option value="">All Verdicts</option>
+          <option value="SILENT_CLIENT_DOWNGRADE">SILENT_CLIENT_DOWNGRADE</option>
+          <option value="PRIORITY1_ECC_EXIT">PRIORITY1_ECC_EXIT</option>
+          <option value="LEGACY_CLASSICAL">LEGACY_CLASSICAL</option>
+          <option value="QUANTUM_SAFE">QUANTUM_SAFE</option>
+          <option value="ECH_OUTER_SNI_ONLY">ECH_OUTER_SNI_ONLY</option>
+        </select>
+      </label>
+      <button class="secondary" onclick="clearFilters()">Reset Filters</button>
+    </section>
+
     <section class="grid">
       <div class="card"><div class="label">Observed TLS Sessions</div><div class="val" id="stat-total">0</div></div>
       <div class="card"><div class="label">Silent PQC Downgrades</div><div class="val" id="stat-downgrades" style="color:var(--red)">0</div></div>
@@ -144,6 +207,7 @@
         <table>
           <thead>
             <tr>
+              <th>Cluster / Namespace</th>
               <th>Container / Source</th>
               <th>Destination SNI</th>
               <th>Negotiated Group</th>
@@ -152,7 +216,7 @@
               <th>Remediation</th>
             </tr>
           </thead>
-          <tbody id="tls-tbody"><tr><td colspan="6" class="empty">No telemetry ingested yet. Run <code>pqtrace demo --endpoint http://127.0.0.1:8080</code></td></tr></tbody>
+          <tbody id="tls-tbody"><tr><td colspan="7" class="empty">No telemetry ingested yet. Run <code>pqtrace demo --endpoint http://127.0.0.1:8080</code></td></tr></tbody>
         </table>
       </div>
     </section>
@@ -163,6 +227,7 @@
         <table>
           <thead>
             <tr>
+              <th>Cluster / Namespace</th>
               <th>Protocol</th>
               <th>Host</th>
               <th>Kind</th>
@@ -171,13 +236,34 @@
               <th>Notes</th>
             </tr>
           </thead>
-          <tbody id="auth-tbody"><tr><td colspan="6" class="empty">No auth findings ingested yet.</td></tr></tbody>
+          <tbody id="auth-tbody"><tr><td colspan="7" class="empty">No auth findings ingested yet.</td></tr></tbody>
         </table>
       </div>
     </section>
   </main>
 
   <script>
+    const TOKEN_KEY = "pqtrace_api_token";
+    const tokenInput = document.getElementById("api-token");
+    tokenInput.value = localStorage.getItem(TOKEN_KEY) || "";
+
+    function authHeaders() {
+      const tok = (localStorage.getItem(TOKEN_KEY) || "").trim();
+      return tok ? { "Authorization": "Bearer " + tok } : {};
+    }
+
+    function saveToken() {
+      localStorage.setItem(TOKEN_KEY, tokenInput.value.trim());
+      refreshAll();
+    }
+
+    function clearFilters() {
+      document.getElementById("filter-cluster").value = "";
+      document.getElementById("filter-namespace").value = "";
+      document.getElementById("filter-verdict").value = "";
+      refreshAll();
+    }
+
     function esc(s) {
       return String(s ?? "").replace(/[&<>"']/g, c => ({
         "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
@@ -208,12 +294,65 @@
       }).join("");
     }
 
+    function updateFilterOptions(selectId, values, allLabel) {
+      const sel = document.getElementById(selectId);
+      const current = sel.value;
+      const merged = new Set(Array.from(sel.options).map(o => o.value).filter(Boolean));
+      for (const v of values) {
+        if (v) merged.add(v);
+      }
+      const sorted = Array.from(merged).sort();
+      sel.innerHTML = `<option value="">${esc(allLabel)}</option>` +
+        sorted.map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join("");
+      sel.value = current;
+    }
+
+    async function downloadCbom() {
+      try {
+        const res = await fetch("/v1/cbom", { headers: authHeaders() });
+        if (res.status === 401) {
+          document.getElementById("auth-banner").style.display = "block";
+          return;
+        }
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "pqtrace-fleet-cbom-1.6.json";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+      } catch (err) {
+        console.error(err);
+      }
+    }
+
     async function refreshAll() {
       try {
-        const res = await fetch("/v1/findings");
+        const params = new URLSearchParams();
+        const c = document.getElementById("filter-cluster").value;
+        const n = document.getElementById("filter-namespace").value;
+        const v = document.getElementById("filter-verdict").value;
+        if (c) params.set("cluster", c);
+        if (n) params.set("namespace", n);
+        if (v) params.set("verdict", v);
+        const qs = params.toString() ? "?" + params.toString() : "";
+
+        const res = await fetch("/v1/findings" + qs, { headers: authHeaders() });
+        const banner = document.getElementById("auth-banner");
+        if (res.status === 401) {
+          banner.style.display = "block";
+          return;
+        }
+        banner.style.display = "none";
+
         const data = await res.json();
         const tls = data.tls_findings || [];
         const auth = data.auth_findings || [];
+
+        updateFilterOptions("filter-cluster", [...tls.map(x => x.cluster), ...auth.map(x => x.cluster)], "All Clusters");
+        updateFilterOptions("filter-namespace", [...tls.map(x => x.namespace), ...auth.map(x => x.namespace)], "All Namespaces");
 
         const downgrades = tls.filter(x => x.verdict === "SILENT_CLIENT_DOWNGRADE").length;
         const p1 = tls.filter(x => x.posture === "priority1_ecc_exit").length;
@@ -239,11 +378,12 @@
 
         const tlsBody = document.getElementById("tls-tbody");
         if (!tls.length) {
-          tlsBody.innerHTML = '<tr><td colspan="6" class="empty">No telemetry ingested yet. Run <code>pqtrace demo --endpoint http://127.0.0.1:8080</code></td></tr>';
+          tlsBody.innerHTML = '<tr><td colspan="7" class="empty">No telemetry matching filters. Run <code>pqtrace demo --endpoint http://127.0.0.1:8080</code></td></tr>';
         } else {
           tlsBody.innerHTML = tls.map(s => `
             <tr>
-              <td><code>${esc(s.container_image || s.src_ip)}</code></td>
+              <td><code>${esc(s.cluster || '-')} / ${esc(s.namespace || 'default')}</code></td>
+              <td><code>${esc(s.container_image || s.src_ip)}</code>${s.pod_name ? `<br><small style="color:var(--muted)">${esc(s.pod_name)}</small>` : ''}</td>
               <td><code>${esc(s.sni)}</code>${s.ech_detected ? ' <span class="pill cyan">ECH</span>' : ''}</td>
               <td><code>${esc(s.negotiated_group_name)}</code></td>
               <td>${s.remote_supports_pqc === true ? 'YES' : s.remote_supports_pqc === false ? 'NO' : 'UNPROBED'}</td>
@@ -254,10 +394,11 @@
 
         const authBody = document.getElementById("auth-tbody");
         if (!auth.length) {
-          authBody.innerHTML = '<tr><td colspan="6" class="empty">No auth findings ingested yet.</td></tr>';
+          authBody.innerHTML = '<tr><td colspan="7" class="empty">No auth findings matching filters.</td></tr>';
         } else {
           authBody.innerHTML = auth.map(a => `
             <tr>
+              <td><code>${esc(a.cluster || '-')} / ${esc(a.namespace || 'default')}</code></td>
               <td><code>${esc(a.protocol)}</code></td>
               <td><code>${esc(a.host || '-')}</code></td>
               <td>${esc(a.kind)}</td>

@@ -43,6 +43,14 @@ pub struct TlsSessionObservation {
     pub container_image: Option<String>,
     pub runtime_lib: Option<String>,
     pub remediation: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cluster: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub namespace: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pod_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub container_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -178,6 +186,10 @@ pub fn analyze_pcap_bytes(data: &[u8]) -> Result<PcapAnalysisResult, PcapError> 
             container_image: None,
             runtime_lib: None,
             remediation: None,
+            cluster: None,
+            namespace: None,
+            pod_name: None,
+            container_id: None,
         });
     }
 

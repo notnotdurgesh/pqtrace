@@ -16,7 +16,7 @@ default = []
 full-tls = ["dep:rustls"]
 
 [dependencies]
-pqtrace-core = { version = "0.1.0", path = "../pqtrace-core" }
+pqtrace-core = { version = "0.2.0", path = "../pqtrace-core" }
 serde.workspace = true
 thiserror.workspace = true
 tokio.workspace = true

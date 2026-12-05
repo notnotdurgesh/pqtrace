@@ -29,6 +29,10 @@ pub struct AuthFinding {
     pub posture: AuthPosture,
     pub suppressed_safe: bool,
     pub note: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cluster: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub namespace: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -81,6 +85,8 @@ fn classify_header_pairs(protocol: &str, headers: &[(String, String)]) -> Vec<Au
                     suppressed_safe: true,
                     note: "GitHub X-Hub-Signature-256 symmetric HMAC; quantum-safe (suppressed)"
                         .to_string(),
+                    cluster: None,
+                    namespace: None,
                 });
             }
             "stripe-signature" => {
@@ -94,6 +100,8 @@ fn classify_header_pairs(protocol: &str, headers: &[(String, String)]) -> Vec<Au
                     suppressed_safe: true,
                     note: "Stripe-Signature symmetric HMAC-SHA256; quantum-safe (suppressed)"
                         .to_string(),
+                    cluster: None,
+                    namespace: None,
                 });
             }
             "x-slack-signature" => {
@@ -107,6 +115,8 @@ fn classify_header_pairs(protocol: &str, headers: &[(String, String)]) -> Vec<Au
                     suppressed_safe: true,
                     note: "X-Slack-Signature symmetric HMAC-SHA256; quantum-safe (suppressed)"
                         .to_string(),
+                    cluster: None,
+                    namespace: None,
                 });
             }
             _ => {}
@@ -164,6 +174,8 @@ fn classify_bearer_jwt(
         posture,
         suppressed_safe: false,
         note,
+        cluster: None,
+        namespace: None,
     })
 }
 

@@ -11,18 +11,20 @@ categories = ["cryptography", "web-programming::http-server"]
 description = "Control Plane telemetry collector, zero-CDN web dashboard, and CycloneDX 1.6 fleet CBOM aggregator (Axum + SQLite)."
 
 [dependencies]
-pqtrace-core = { version = "0.1.0", path = "../pqtrace-core" }
-pqtrace-cbom = { version = "0.1.0", path = "../pqtrace-cbom" }
+pqtrace-core = { version = "0.2.0", path = "../pqtrace-core" }
+pqtrace-cbom = { version = "0.2.0", path = "../pqtrace-cbom" }
 axum.workspace = true
 chrono.workspace = true
+reqwest.workspace = true
 rusqlite.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sqlx.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 uuid.workspace = true
-clap.workspace = true
+clap = { version = "4.5", features = ["derive", "env"] }
 
 [dev-dependencies]
 tower = "0.5"

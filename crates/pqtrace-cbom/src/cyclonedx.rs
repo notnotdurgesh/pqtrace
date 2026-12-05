@@ -4,62 +4,66 @@ use chrono::Utc;
 use pqtrace_core::http_auth::{AuthFinding, AuthKind, AuthPosture};
 use pqtrace_core::pcap::TlsSessionObservation;
 use pqtrace_core::pqc::{classical_security_bits, nist_quantum_security_level};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-#[derive(Debug, Serialize)]
+use crate::signing::BomSignature;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CycloneDxBom {
     #[serde(rename = "$schema")]
-    pub schema: &'static str,
-    pub bom_format: &'static str,
-    pub spec_version: &'static str,
+    pub schema: String,
+    pub bom_format: String,
+    pub spec_version: String,
     pub serial_number: String,
     pub version: u32,
     pub metadata: BomMetadata,
     pub components: Vec<BomComponent>,
     pub dependencies: Vec<BomDependency>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signature: Option<BomSignature>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BomMetadata {
     pub timestamp: String,
     pub tools: Vec<BomTool>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BomTool {
-    pub vendor: &'static str,
-    pub name: &'static str,
-    pub version: &'static str,
+    pub vendor: String,
+    pub name: String,
+    pub version: String,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BomComponent {
     #[serde(rename = "type")]
-    pub component_type: &'static str,
+    pub component_type: String,
     #[serde(rename = "bom-ref")]
     pub bom_ref: String,
     pub name: String,
     pub crypto_properties: CryptoProperties,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub properties: Vec<BomProperty>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BomProperty {
     pub name: String,
     pub value: String,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CryptoProperties {
-    pub asset_type: &'static str,
+    pub asset_type: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub algorithm_properties: Option<AlgorithmProperties>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -68,39 +72,39 @@ pub struct CryptoProperties {
     pub oid: Option<String>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AlgorithmProperties {
-    pub primitive: &'static str,
+    pub primitive: String,
     pub parameter_set: String,
-    pub crypto_functions: Vec<&'static str>,
+    pub crypto_functions: Vec<String>,
     pub classical_security_level: u16,
     pub nist_quantum_security_level: u8,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProtocolProperties {
     #[serde(rename = "type")]
-    pub protocol_type: &'static str,
+    pub protocol_type: String,
     pub version: String,
     pub cipher_suites: Vec<ProtocolCipherSuite>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProtocolCipherSuite {
     pub name: String,
     pub algorithms: Vec<AlgoRef>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AlgoRef {
     #[serde(rename = "ref")]
     pub ref_id: String,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BomDependency {
     #[serde(rename = "ref")]
@@ -122,19 +126,19 @@ pub fn build_cyclonedx_cbom(
         algo_refs
             .entry(algo_ref.clone())
             .or_insert_with(|| BomComponent {
-                component_type: "cryptographic-asset",
+                component_type: "cryptographic-asset".into(),
                 bom_ref: algo_ref.clone(),
                 name: sess.negotiated_group_name.clone(),
                 crypto_properties: CryptoProperties {
-                    asset_type: "algorithm",
+                    asset_type: "algorithm".into(),
                     algorithm_properties: Some(AlgorithmProperties {
                         primitive: if sess.negotiated_group_id >= 0x0200 {
-                            "kem"
+                            "kem".into()
                         } else {
-                            "key-agreement"
+                            "key-agreement".into()
                         },
                         parameter_set: sess.negotiated_group_name.clone(),
-                        crypto_functions: vec!["keygen", "encapsulate"],
+                        crypto_functions: vec!["keygen".into(), "encapsulate".into()],
                         classical_security_level: classical_security_bits(sess.negotiated_group_id),
                         nist_quantum_security_level: nist_quantum_security_level(
                             sess.negotiated_group_id,
@@ -177,6 +181,36 @@ pub fn build_cyclonedx_cbom(
                 value: img.clone(),
             });
         }
+        if let Some(lib) = &sess.runtime_lib {
+            props.push(BomProperty {
+                name: "pqtrace:runtime_lib".into(),
+                value: lib.clone(),
+            });
+        }
+        if let Some(cl) = &sess.cluster {
+            props.push(BomProperty {
+                name: "pqtrace:cluster".into(),
+                value: cl.clone(),
+            });
+        }
+        if let Some(ns) = &sess.namespace {
+            props.push(BomProperty {
+                name: "pqtrace:namespace".into(),
+                value: ns.clone(),
+            });
+        }
+        if let Some(pod) = &sess.pod_name {
+            props.push(BomProperty {
+                name: "pqtrace:pod_name".into(),
+                value: pod.clone(),
+            });
+        }
+        if let Some(cid) = &sess.container_id {
+            props.push(BomProperty {
+                name: "pqtrace:container_id".into(),
+                value: cid.clone(),
+            });
+        }
         if let Some(rem) = &sess.remediation {
             props.push(BomProperty {
                 name: "pqtrace:remediation".into(),
@@ -185,14 +219,14 @@ pub fn build_cyclonedx_cbom(
         }
 
         components.push(BomComponent {
-            component_type: "cryptographic-asset",
+            component_type: "cryptographic-asset".into(),
             bom_ref: proto_ref.clone(),
             name: format!("TLS {} -> {}:{}", ver_str, sess.sni, sess.dst_port),
             crypto_properties: CryptoProperties {
-                asset_type: "protocol",
+                asset_type: "protocol".into(),
                 algorithm_properties: None,
                 protocol_properties: Some(ProtocolProperties {
-                    protocol_type: "tls",
+                    protocol_type: "tls".into(),
                     version: ver_str,
                     cipher_suites: vec![ProtocolCipherSuite {
                         name: format!("KeyExchange:{}", sess.negotiated_group_name),
@@ -225,19 +259,41 @@ pub fn build_cyclonedx_cbom(
             AuthKind::WebhookHmac => "mac",
         };
         let bom_ref = format!("crypto-auth-{}-{}", idx, auth.algorithm);
+        let mut auth_props = vec![
+            BomProperty {
+                name: "pqtrace:auth_posture".into(),
+                value: format!("{:?}", auth.posture),
+            },
+            BomProperty {
+                name: "pqtrace:suppressed_safe".into(),
+                value: auth.suppressed_safe.to_string(),
+            },
+        ];
+        if let Some(cl) = &auth.cluster {
+            auth_props.push(BomProperty {
+                name: "pqtrace:cluster".into(),
+                value: cl.clone(),
+            });
+        }
+        if let Some(ns) = &auth.namespace {
+            auth_props.push(BomProperty {
+                name: "pqtrace:namespace".into(),
+                value: ns.clone(),
+            });
+        }
         components.push(BomComponent {
-            component_type: "cryptographic-asset",
+            component_type: "cryptographic-asset".into(),
             bom_ref,
             name: format!("{} ({})", auth.algorithm, auth.protocol),
             crypto_properties: CryptoProperties {
-                asset_type: "algorithm",
+                asset_type: "algorithm".into(),
                 algorithm_properties: Some(AlgorithmProperties {
-                    primitive,
+                    primitive: primitive.into(),
                     parameter_set: auth.algorithm.clone(),
                     crypto_functions: if auth.kind == AuthKind::JwtBearer {
-                        vec!["sign", "verify"]
+                        vec!["sign".into(), "verify".into()]
                     } else {
-                        vec!["tag", "verify"]
+                        vec!["tag".into(), "verify".into()]
                     },
                     classical_security_level: if auth.posture == AuthPosture::SafeSymmetric {
                         256
@@ -249,16 +305,7 @@ pub fn build_cyclonedx_cbom(
                 protocol_properties: None,
                 oid: None,
             },
-            properties: vec![
-                BomProperty {
-                    name: "pqtrace:auth_posture".into(),
-                    value: format!("{:?}", auth.posture),
-                },
-                BomProperty {
-                    name: "pqtrace:suppressed_safe".into(),
-                    value: auth.suppressed_safe.to_string(),
-                },
-            ],
+            properties: auth_props,
         });
     }
 
@@ -266,20 +313,21 @@ pub fn build_cyclonedx_cbom(
     all_components.extend(components);
 
     CycloneDxBom {
-        schema: "http://cyclonedx.org/schema/bom-1.6.schema.json",
-        bom_format: "CycloneDX",
-        spec_version: "1.6",
+        schema: "http://cyclonedx.org/schema/bom-1.6.schema.json".into(),
+        bom_format: "CycloneDX".into(),
+        spec_version: "1.6".into(),
         serial_number: format!("urn:uuid:{}", Uuid::new_v4()),
         version: 1,
         metadata: BomMetadata {
             timestamp: Utc::now().to_rfc3339(),
             tools: vec![BomTool {
-                vendor: "pqtrace",
-                name: "pqtrace",
-                version: env!("CARGO_PKG_VERSION"),
+                vendor: "pqtrace".into(),
+                name: "pqtrace".into(),
+                version: env!("CARGO_PKG_VERSION").into(),
             }],
         },
         components: all_components,
         dependencies,
+        signature: None,
     }
 }

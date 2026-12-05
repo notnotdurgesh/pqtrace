@@ -13,9 +13,9 @@ Please include reproduction steps, affected component/version, and potential imp
 
 | Component | Supported Versions |
 |---|---|
-| `pqtrace-cli` / `pqtrace-core` / `pqtrace-server` | `0.1.x` |
-| `@pqtrace/jwt-bridge` (npm) | `0.1.x` |
-| `pqtrace-jwt` (PyPI) | `0.1.x` |
+| `pqtrace-cli` / `pqtrace-core` / `pqtrace-server` | `0.2.x` |
+| `@pqtrace/jwt-bridge` (npm) | `0.2.x` |
+| `pqtrace-jwt` (PyPI) | `0.2.x` |
 
 ---
 

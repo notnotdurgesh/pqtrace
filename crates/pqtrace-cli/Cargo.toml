@@ -14,20 +14,31 @@ description = "pqtrace CLI: runtime TLS PQC downgrade detector, wire prober, Doc
 name = "pqtrace"
 path = "src/main.rs"
 
+[features]
+default = []
+# Embed compiled Linux Aya eBPF ELF via include_bytes! for self-contained container builds
+embed-ebpf = []
+
 [dependencies]
-pqtrace-core = { version = "0.1.0", path = "../pqtrace-core" }
-pqtrace-probe = { version = "0.1.0", path = "../pqtrace-probe" }
-pqtrace-cbom = { version = "0.1.0", path = "../pqtrace-cbom" }
-pqtrace-server = { version = "0.1.0", path = "../pqtrace-server" }
+pqtrace-core = { version = "0.2.0", path = "../pqtrace-core" }
+pqtrace-probe = { version = "0.2.0", path = "../pqtrace-probe" }
+pqtrace-cbom = { version = "0.2.0", path = "../pqtrace-cbom" }
+pqtrace-server = { version = "0.2.0", path = "../pqtrace-server" }
+pqtrace-ebpf-common = { version = "0.2.0", path = "../pqtrace-ebpf-common" }
 axum.workspace = true
+chrono.workspace = true
 clap = { version = "4.5", features = ["derive", "env"] }
 comfy-table.workspace = true
+reqwest.workspace = true
 rusqlite.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tokio.workspace = true
 toml.workspace = true
 uuid.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+aya = { version = "0.13", features = ["async_tokio"] }
 
 [dev-dependencies]
 base64.workspace = true

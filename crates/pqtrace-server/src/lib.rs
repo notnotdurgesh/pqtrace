@@ -1,29 +1,75 @@
-use std::sync::{Arc, Mutex};
+pub mod storage;
+
+use std::collections::HashSet;
+use std::sync::Arc;
+use std::time::Duration;
 
 use axum::{
-    extract::{Query, State},
-    http::StatusCode,
-    response::Html,
+    extract::{Query, Request, State},
+    http::{header, StatusCode},
+    middleware::{self, Next},
+    response::{Html, IntoResponse, Response},
     routing::{get, post},
     Json, Router,
 };
 use chrono::Utc;
 use pqtrace_cbom::{build_cyclonedx_cbom, cyclonedx::CycloneDxBom};
-use pqtrace_core::http_auth::{AuthFinding, AuthKind, AuthPosture};
+use pqtrace_core::http_auth::AuthFinding;
 use pqtrace_core::pcap::TlsSessionObservation;
-use pqtrace_core::pqc::{DowngradeVerdict, PqcPosture};
-use rusqlite::{params, Connection};
+use pqtrace_core::pqc::DowngradeVerdict;
 use serde::{Deserialize, Serialize};
+use tokio::sync::Mutex as AsyncMutex;
 use uuid::Uuid;
+
+pub use storage::{
+    init_db, open_store, DowngradeTupleSet, PostgresStore, SqliteStore, TelemetryStore,
+};
 
 #[derive(Clone)]
 pub struct AppState {
-    pub db: Arc<Mutex<Connection>>,
+    pub store: Arc<dyn TelemetryStore>,
+    pub api_key: Option<String>,
+    pub webhook_url: Option<String>,
+    pub http_client: reqwest::Client,
+    pub alerted_downgrades: Arc<AsyncMutex<DowngradeTupleSet>>,
+}
+
+impl AppState {
+    pub fn new(
+        store: Arc<dyn TelemetryStore>,
+        api_key: Option<String>,
+        webhook_url: Option<String>,
+    ) -> Self {
+        let http_client = reqwest::Client::builder()
+            .timeout(Duration::from_secs(5))
+            .build()
+            .unwrap_or_default();
+        Self {
+            store,
+            api_key: api_key.filter(|k| !k.trim().is_empty()),
+            webhook_url: webhook_url.filter(|u| !u.trim().is_empty()),
+            http_client,
+            alerted_downgrades: Arc::new(AsyncMutex::new(HashSet::new())),
+        }
+    }
+
+    pub async fn initialize_with_store(
+        store: Arc<dyn TelemetryStore>,
+        api_key: Option<String>,
+        webhook_url: Option<String>,
+    ) -> Result<Self, String> {
+        let seen = store.load_seen_downgrade_pairs().await?;
+        let state = Self::new(store, api_key, webhook_url);
+        *state.alerted_downgrades.lock().await = seen;
+        Ok(state)
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TelemetryBatch {
     pub cluster: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub namespace: Option<String>,
     pub node_name: String,
     #[serde(default)]
     pub tls_sessions: Vec<TlsSessionObservation>,
@@ -36,11 +82,13 @@ pub struct IngestResponse {
     pub batch_id: String,
     pub tls_ingested: usize,
     pub auth_ingested: usize,
+    pub alerts_triggered: usize,
 }
 
 #[derive(Debug, Deserialize)]
 pub struct FindingsQuery {
     pub cluster: Option<String>,
+    pub namespace: Option<String>,
     pub verdict: Option<String>,
 }
 
@@ -50,76 +98,152 @@ pub struct FleetFindingsResponse {
     pub auth_findings: Vec<AuthFinding>,
 }
 
-pub fn init_db(conn: &Connection) -> rusqlite::Result<()> {
-    conn.execute_batch(
-        r#"
-        CREATE TABLE IF NOT EXISTS telemetry_batches (
-            id TEXT PRIMARY KEY,
-            cluster TEXT NOT NULL,
-            node_name TEXT NOT NULL,
-            received_at TEXT NOT NULL
-        );
-        CREATE TABLE IF NOT EXISTS tls_findings (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            batch_id TEXT NOT NULL REFERENCES telemetry_batches(id),
-            cluster TEXT NOT NULL,
-            src_ip TEXT NOT NULL,
-            src_port INTEGER NOT NULL,
-            dst_ip TEXT NOT NULL,
-            dst_port INTEGER NOT NULL,
-            sni TEXT NOT NULL,
-            ech_detected INTEGER NOT NULL DEFAULT 0,
-            outer_sni_only INTEGER NOT NULL DEFAULT 0,
-            negotiated_group_id INTEGER NOT NULL,
-            negotiated_group_name TEXT NOT NULL,
-            negotiated_version INTEGER NOT NULL,
-            posture TEXT NOT NULL,
-            client_hello_bytes INTEGER NOT NULL,
-            server_hello_bytes INTEGER NOT NULL,
-            exceeds_single_mss INTEGER NOT NULL DEFAULT 0,
-            remote_supports_pqc INTEGER,
-            verdict TEXT NOT NULL,
-            container_image TEXT,
-            runtime_lib TEXT,
-            remediation TEXT,
-            observed_at TEXT NOT NULL
-        );
-        CREATE TABLE IF NOT EXISTS auth_findings (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            batch_id TEXT NOT NULL REFERENCES telemetry_batches(id),
-            cluster TEXT NOT NULL,
-            protocol TEXT NOT NULL,
-            host TEXT,
-            kind TEXT NOT NULL,
-            algorithm TEXT NOT NULL,
-            key_id TEXT,
-            posture TEXT NOT NULL,
-            suppressed_safe INTEGER NOT NULL DEFAULT 0,
-            note TEXT NOT NULL,
-            observed_at TEXT NOT NULL
-        );
-        "#,
-    )
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SilentDowngradeAlert {
+    pub text: String,
+    pub event: String,
+    pub severity: String,
+    pub cluster: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub namespace: Option<String>,
+    pub node_name: String,
+    pub container_image: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub runtime_lib: Option<String>,
+    pub sni: String,
+    pub dst_port: u16,
+    pub negotiated_group: String,
+    pub verdict: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub remediation: Option<String>,
+    pub timestamp: String,
 }
 
 const DASHBOARD_HTML: &str = include_str!("dashboard.html");
 
 pub fn build_router(state: AppState) -> Router {
-    Router::new()
-        .route("/", get(dashboard_index))
-        .route("/healthz", get(healthz))
+    let protected = Router::new()
         .route("/v1/telemetry", post(ingest_telemetry))
         .route("/v1/findings", get(get_findings))
         .route("/v1/cbom", get(get_fleet_cbom))
+        .route_layer(middleware::from_fn_with_state(
+            state.clone(),
+            require_api_key,
+        ));
+
+    Router::new()
+        .route("/", get(dashboard_index))
+        .route("/healthz", get(healthz))
+        .merge(protected)
         .with_state(state)
+}
+
+async fn require_api_key(State(state): State<AppState>, req: Request, next: Next) -> Response {
+    if let Some(expected) = state.api_key.as_deref() {
+        let provided = req
+            .headers()
+            .get(header::AUTHORIZATION)
+            .and_then(|v| v.to_str().ok())
+            .and_then(|s| {
+                s.strip_prefix("Bearer ")
+                    .or_else(|| s.strip_prefix("bearer "))
+            })
+            .map(str::trim);
+
+        let authorized = match provided {
+            Some(tok) => constant_time_eq(tok.as_bytes(), expected.as_bytes()),
+            None => false,
+        };
+
+        if !authorized {
+            return (
+                StatusCode::UNAUTHORIZED,
+                Json(serde_json::json!({ "error": "unauthorized" })),
+            )
+                .into_response();
+        }
+    }
+    next.run(req).await
+}
+
+fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut diff = 0u8;
+    for (x, y) in a.iter().zip(b.iter()) {
+        diff |= x ^ y;
+    }
+    diff == 0
 }
 
 async fn dashboard_index() -> Html<&'static str> {
     Html(DASHBOARD_HTML)
 }
 
-async fn healthz() -> Json<serde_json::Value> {
-    Json(serde_json::json!({ "status": "ok", "service": "pqtrace-server" }))
+async fn healthz(State(state): State<AppState>) -> Json<serde_json::Value> {
+    Json(serde_json::json!({
+        "status": "ok",
+        "service": "pqtrace-server",
+        "version": env!("CARGO_PKG_VERSION"),
+        "storage": state.store.backend_name(),
+        "auth_required": state.api_key.is_some(),
+    }))
+}
+
+pub fn build_silent_downgrade_alert(
+    batch: &TelemetryBatch,
+    sess: &TlsSessionObservation,
+    timestamp: &str,
+) -> SilentDowngradeAlert {
+    let img = sess
+        .container_image
+        .clone()
+        .unwrap_or_else(|| "host".to_string());
+    let cluster = sess
+        .cluster
+        .clone()
+        .unwrap_or_else(|| batch.cluster.clone());
+    let namespace = sess.namespace.clone().or_else(|| batch.namespace.clone());
+    let ns_label = namespace.as_deref().unwrap_or("default");
+    let rem_label = sess.remediation.as_deref().unwrap_or("Upgrade TLS runtime");
+
+    SilentDowngradeAlert {
+        text: format!(
+            "[pqtrace] SILENT_CLIENT_DOWNGRADE detected in cluster={cluster} namespace={ns_label}: `{img}` negotiated `{}` to `{}:{}` (remote supports X25519MLKEM768). Fix: {rem_label}",
+            sess.negotiated_group_name, sess.sni, sess.dst_port
+        ),
+        event: "pqtrace.silent_client_downgrade".to_string(),
+        severity: "critical".to_string(),
+        cluster,
+        namespace,
+        node_name: batch.node_name.clone(),
+        container_image: img,
+        runtime_lib: sess.runtime_lib.clone(),
+        sni: sess.sni.clone(),
+        dst_port: sess.dst_port,
+        negotiated_group: sess.negotiated_group_name.clone(),
+        verdict: "SILENT_CLIENT_DOWNGRADE".to_string(),
+        remediation: sess.remediation.clone(),
+        timestamp: timestamp.to_string(),
+    }
+}
+
+pub async fn dispatch_webhook_alert(
+    client: &reqwest::Client,
+    webhook_url: &str,
+    alert: &SilentDowngradeAlert,
+) -> Result<(), String> {
+    let resp = client
+        .post(webhook_url)
+        .json(alert)
+        .send()
+        .await
+        .map_err(|e| format!("webhook request failed: {e}"))?;
+    if !resp.status().is_success() {
+        return Err(format!("webhook returned HTTP {}", resp.status()));
+    }
+    Ok(())
 }
 
 async fn ingest_telemetry(
@@ -128,83 +252,45 @@ async fn ingest_telemetry(
 ) -> Result<(StatusCode, Json<IngestResponse>), (StatusCode, String)> {
     let batch_id = Uuid::new_v4().to_string();
     let now = Utc::now().to_rfc3339();
-    let conn = state
-        .db
-        .lock()
-        .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
 
-    conn.execute(
-        "INSERT INTO telemetry_batches (id, cluster, node_name, received_at) VALUES (?1, ?2, ?3, ?4)",
-        params![batch_id, batch.cluster, batch.node_name, now],
-    )
-    .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+    state
+        .store
+        .ingest_batch(&batch, &batch_id, &now)
+        .await
+        .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e))?;
 
-    for s in &batch.tls_sessions {
-        let posture_str = serde_json::to_string(&s.posture).unwrap_or_default();
-        let verdict_str = serde_json::to_string(&s.verdict).unwrap_or_default();
-        conn.execute(
-            r#"
-            INSERT INTO tls_findings (
-                batch_id, cluster, src_ip, src_port, dst_ip, dst_port, sni,
-                ech_detected, outer_sni_only, negotiated_group_id, negotiated_group_name,
-                negotiated_version, posture, client_hello_bytes, server_hello_bytes,
-                exceeds_single_mss, remote_supports_pqc, verdict, container_image,
-                runtime_lib, remediation, observed_at
-            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22)
-            "#,
-            params![
-                batch_id,
-                batch.cluster,
-                s.src_ip,
-                s.src_port,
-                s.dst_ip,
-                s.dst_port,
-                s.sni,
-                s.ech_detected as i32,
-                s.outer_sni_only as i32,
-                s.negotiated_group_id,
-                s.negotiated_group_name,
-                s.negotiated_version,
-                posture_str.trim_matches('"'),
-                s.client_hello_bytes as i64,
-                s.server_hello_bytes as i64,
-                s.exceeds_single_mss as i32,
-                s.remote_supports_pqc.map(|b| b as i32),
-                verdict_str.trim_matches('"'),
-                s.container_image,
-                s.runtime_lib,
-                s.remediation,
-                now
-            ],
-        )
-        .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+    let mut alerts_to_send = Vec::new();
+    {
+        let mut seen = state.alerted_downgrades.lock().await;
+        for s in &batch.tls_sessions {
+            if s.verdict == DowngradeVerdict::SilentClientDowngrade {
+                let eff_cluster = s.cluster.clone().unwrap_or_else(|| batch.cluster.clone());
+                let key = (
+                    eff_cluster,
+                    s.container_image
+                        .clone()
+                        .unwrap_or_else(|| "host".to_string()),
+                    s.sni.clone(),
+                );
+                if seen.insert(key) {
+                    alerts_to_send.push(build_silent_downgrade_alert(&batch, s, &now));
+                }
+            }
+        }
     }
 
-    for a in &batch.auth_findings {
-        let kind_str = serde_json::to_string(&a.kind).unwrap_or_default();
-        let posture_str = serde_json::to_string(&a.posture).unwrap_or_default();
-        conn.execute(
-            r#"
-            INSERT INTO auth_findings (
-                batch_id, cluster, protocol, host, kind, algorithm, key_id,
-                posture, suppressed_safe, note, observed_at
-            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
-            "#,
-            params![
-                batch_id,
-                batch.cluster,
-                a.protocol,
-                a.host,
-                kind_str.trim_matches('"'),
-                a.algorithm,
-                a.key_id,
-                posture_str.trim_matches('"'),
-                a.suppressed_safe as i32,
-                a.note,
-                now
-            ],
-        )
-        .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+    let alerts_triggered = alerts_to_send.len();
+    if let Some(url) = state.webhook_url.clone() {
+        let client = state.http_client.clone();
+        for alert in alerts_to_send {
+            let target_url = url.clone();
+            let http = client.clone();
+            tokio::spawn(async move {
+                if let Err(e) = dispatch_webhook_alert(&http, &target_url, &alert).await {
+                    tracing::warn!("failed to dispatch silent downgrade webhook: {e}");
+                }
+            });
+        }
     }
 
     Ok((
@@ -213,145 +299,23 @@ async fn ingest_telemetry(
             batch_id,
             tls_ingested: batch.tls_sessions.len(),
             auth_ingested: batch.auth_findings.len(),
+            alerts_triggered,
         }),
     ))
-}
-
-fn load_findings(
-    conn: &Connection,
-    cluster_filter: Option<&str>,
-    verdict_filter: Option<&str>,
-) -> Result<FleetFindingsResponse, String> {
-    let mut tls_stmt = conn
-        .prepare(
-            r#"
-            SELECT src_ip, src_port, dst_ip, dst_port, sni, ech_detected, outer_sni_only,
-                   negotiated_group_id, negotiated_group_name, negotiated_version, posture,
-                   client_hello_bytes, server_hello_bytes, exceeds_single_mss,
-                   remote_supports_pqc, verdict, container_image, runtime_lib, remediation, cluster
-            FROM tls_findings
-            ORDER BY id DESC
-            "#,
-        )
-        .map_err(|e| e.to_string())?;
-
-    let tls_rows = tls_stmt
-        .query_map([], |row| {
-            let cluster: String = row.get(19)?;
-            let posture_raw: String = row.get(10)?;
-            let verdict_raw: String = row.get(15)?;
-            let posture: PqcPosture = serde_json::from_str(&format!("\"{posture_raw}\""))
-                .unwrap_or(PqcPosture::LegacyClassical);
-            let verdict: DowngradeVerdict = serde_json::from_str(&format!("\"{verdict_raw}\""))
-                .unwrap_or(DowngradeVerdict::LegacyClassical);
-            let remote_pqc: Option<i32> = row.get(14)?;
-
-            Ok((
-                cluster,
-                verdict_raw,
-                TlsSessionObservation {
-                    src_ip: row.get(0)?,
-                    src_port: row.get(1)?,
-                    dst_ip: row.get(2)?,
-                    dst_port: row.get(3)?,
-                    sni: row.get(4)?,
-                    ech_detected: row.get::<_, i32>(5)? != 0,
-                    outer_sni_only: row.get::<_, i32>(6)? != 0,
-                    client_offered_groups: vec![],
-                    negotiated_group_id: row.get(7)?,
-                    negotiated_group_name: row.get(8)?,
-                    negotiated_version: row.get(9)?,
-                    posture,
-                    client_hello_bytes: row.get::<_, i64>(11)? as usize,
-                    server_hello_bytes: row.get::<_, i64>(12)? as usize,
-                    exceeds_single_mss: row.get::<_, i32>(13)? != 0,
-                    remote_supports_pqc: remote_pqc.map(|v| v != 0),
-                    verdict,
-                    container_image: row.get(16)?,
-                    runtime_lib: row.get(17)?,
-                    remediation: row.get(18)?,
-                },
-            ))
-        })
-        .map_err(|e| e.to_string())?;
-
-    let mut tls_findings = Vec::new();
-    for item in tls_rows {
-        let (cluster, vraw, obs) = item.map_err(|e| e.to_string())?;
-        if let Some(cf) = cluster_filter {
-            if cluster != cf {
-                continue;
-            }
-        }
-        if let Some(vf) = verdict_filter {
-            if !vraw.eq_ignore_ascii_case(vf) {
-                continue;
-            }
-        }
-        tls_findings.push(obs);
-    }
-
-    let mut auth_stmt = conn
-        .prepare(
-            r#"
-            SELECT protocol, host, kind, algorithm, key_id, posture, suppressed_safe, note, cluster
-            FROM auth_findings
-            ORDER BY id DESC
-            "#,
-        )
-        .map_err(|e| e.to_string())?;
-
-    let auth_rows = auth_stmt
-        .query_map([], |row| {
-            let cluster: String = row.get(8)?;
-            let kind_raw: String = row.get(2)?;
-            let posture_raw: String = row.get(5)?;
-            let kind: AuthKind =
-                serde_json::from_str(&format!("\"{kind_raw}\"")).unwrap_or(AuthKind::JwtBearer);
-            let posture: AuthPosture =
-                serde_json::from_str(&format!("\"{posture_raw}\"")).unwrap_or(AuthPosture::Unknown);
-            Ok((
-                cluster,
-                AuthFinding {
-                    protocol: row.get(0)?,
-                    host: row.get(1)?,
-                    kind,
-                    algorithm: row.get(3)?,
-                    key_id: row.get(4)?,
-                    posture,
-                    suppressed_safe: row.get::<_, i32>(6)? != 0,
-                    note: row.get(7)?,
-                },
-            ))
-        })
-        .map_err(|e| e.to_string())?;
-
-    let mut auth_findings = Vec::new();
-    for item in auth_rows {
-        let (cluster, f) = item.map_err(|e| e.to_string())?;
-        if let Some(cf) = cluster_filter {
-            if cluster != cf {
-                continue;
-            }
-        }
-        auth_findings.push(f);
-    }
-
-    Ok(FleetFindingsResponse {
-        tls_findings,
-        auth_findings,
-    })
 }
 
 async fn get_findings(
     State(state): State<AppState>,
     Query(q): Query<FindingsQuery>,
 ) -> Result<Json<FleetFindingsResponse>, (StatusCode, String)> {
-    let conn = state
-        .db
-        .lock()
-        .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
-    let resp = load_findings(&conn, q.cluster.as_deref(), q.verdict.as_deref())
+    let resp = state
+        .store
+        .query_findings(
+            q.cluster.as_deref(),
+            q.namespace.as_deref(),
+            q.verdict.as_deref(),
+        )
+        .await
         .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e))?;
     Ok(Json(resp))
 }
@@ -359,12 +323,11 @@ async fn get_findings(
 async fn get_fleet_cbom(
     State(state): State<AppState>,
 ) -> Result<Json<CycloneDxBom>, (StatusCode, String)> {
-    let conn = state
-        .db
-        .lock()
-        .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
-    let resp =
-        load_findings(&conn, None, None).map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e))?;
+    let resp = state
+        .store
+        .query_findings(None, None, None)
+        .await
+        .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e))?;
     Ok(Json(build_cyclonedx_cbom(
         &resp.tls_findings,
         &resp.auth_findings,
@@ -376,25 +339,22 @@ mod tests {
     use super::*;
     use axum::body::Body;
     use axum::http::Request;
+    use pqtrace_core::pqc::PqcPosture;
+    use tokio::net::TcpListener;
+    use tokio::sync::mpsc;
     use tower::ServiceExt;
 
-    #[tokio::test]
-    async fn ingests_telemetry_and_exports_fleet_cbom() {
-        let conn = Connection::open_in_memory().unwrap();
-        init_db(&conn).unwrap();
-        let app = build_router(AppState {
-            db: Arc::new(Mutex::new(conn)),
-        });
-
-        let batch = TelemetryBatch {
-            cluster: "prod-us-east".into(),
+    fn sample_batch(cluster: &str, namespace: Option<&str>, sni: &str) -> TelemetryBatch {
+        TelemetryBatch {
+            cluster: cluster.into(),
+            namespace: namespace.map(str::to_string),
             node_name: "k8s-worker-01".into(),
             tls_sessions: vec![TlsSessionObservation {
                 src_ip: "10.2.0.5".into(),
                 src_port: 44120,
                 dst_ip: "104.18.7.192".into(),
                 dst_port: 443,
-                sni: "api.openai.com".into(),
+                sni: sni.into(),
                 ech_detected: false,
                 outer_sni_only: false,
                 client_offered_groups: vec!["X25519".into()],
@@ -410,10 +370,21 @@ mod tests {
                 container_image: Some("node:20-slim".into()),
                 runtime_lib: Some("openssl-3.0.13".into()),
                 remediation: Some("Upgrade to node:22.20-slim".into()),
+                cluster: Some(cluster.into()),
+                namespace: namespace.map(str::to_string),
+                pod_name: Some("api-gw-7b9".into()),
+                container_id: Some("deadbeef1234".into()),
             }],
             auth_findings: vec![],
-        };
+        }
+    }
 
+    #[tokio::test]
+    async fn ingests_telemetry_and_exports_fleet_cbom() {
+        let store = Arc::new(SqliteStore::open_in_memory().unwrap());
+        let app = build_router(AppState::new(store, None, None));
+
+        let batch = sample_batch("prod-us-east", Some("payments"), "api.openai.com");
         let req = Request::builder()
             .method("POST")
             .uri("/v1/telemetry")
@@ -438,5 +409,176 @@ mod tests {
             .unwrap();
         let dash_res = app.oneshot(dash_req).await.unwrap();
         assert_eq!(dash_res.status(), StatusCode::OK);
+    }
+
+    #[tokio::test]
+    async fn enforces_bearer_api_key_and_keeps_healthz_public() {
+        let store = Arc::new(SqliteStore::open_in_memory().unwrap());
+        let app = build_router(AppState::new(store, Some("secret-token-123".into()), None));
+
+        // /healthz remains public
+        let hz = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/healthz")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(hz.status(), StatusCode::OK);
+
+        // /v1/findings without Bearer -> 401
+        let unauth = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/v1/findings")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(unauth.status(), StatusCode::UNAUTHORIZED);
+
+        // /v1/findings with wrong Bearer -> 401
+        let wrong = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/v1/findings")
+                    .header("authorization", "Bearer wrong")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(wrong.status(), StatusCode::UNAUTHORIZED);
+
+        // /v1/telemetry with valid Bearer -> 201
+        let batch = sample_batch("prod-eu", Some("checkout"), "api.anthropic.com");
+        let ok_post = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/v1/telemetry")
+                    .header("authorization", "Bearer secret-token-123")
+                    .header("content-type", "application/json")
+                    .body(Body::from(serde_json::to_vec(&batch).unwrap()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(ok_post.status(), StatusCode::CREATED);
+
+        // /v1/findings filtered by cluster & namespace with valid Bearer -> 200
+        let ok_get = app
+            .oneshot(
+                Request::builder()
+                    .uri("/v1/findings?cluster=prod-eu&namespace=checkout")
+                    .header("authorization", "Bearer secret-token-123")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(ok_get.status(), StatusCode::OK);
+        let body_bytes = axum::body::to_bytes(ok_get.into_body(), 1024 * 1024)
+            .await
+            .unwrap();
+        let parsed: FleetFindingsResponse = serde_json::from_slice(&body_bytes).unwrap();
+        assert_eq!(parsed.tls_findings.len(), 1);
+        assert_eq!(
+            parsed.tls_findings[0].namespace.as_deref(),
+            Some("checkout")
+        );
+    }
+
+    #[tokio::test]
+    async fn dispatches_webhook_once_per_unique_downgrade_pair() {
+        let (tx, mut rx) = mpsc::channel::<SilentDowngradeAlert>(4);
+        let mock_app = Router::new().route(
+            "/hook",
+            post(move |Json(payload): Json<SilentDowngradeAlert>| {
+                let tx = tx.clone();
+                async move {
+                    let _ = tx.send(payload).await;
+                    StatusCode::OK
+                }
+            }),
+        );
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let _ = axum::serve(listener, mock_app).await;
+        });
+
+        let store = Arc::new(SqliteStore::open_in_memory().unwrap());
+        let webhook_url = format!("http://{addr}/hook");
+        let app = build_router(AppState::new(store, None, Some(webhook_url)));
+
+        let batch = sample_batch("prod", Some("billing"), "api.openai.com");
+        // First ingestion triggers webhook
+        let r1 = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/v1/telemetry")
+                    .header("content-type", "application/json")
+                    .body(Body::from(serde_json::to_vec(&batch).unwrap()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(r1.status(), StatusCode::CREATED);
+
+        let alert = tokio::time::timeout(Duration::from_secs(3), rx.recv())
+            .await
+            .expect("webhook timed out")
+            .expect("webhook channel closed");
+        assert_eq!(alert.container_image, "node:20-slim");
+        assert_eq!(alert.sni, "api.openai.com");
+        assert_eq!(alert.namespace.as_deref(), Some("billing"));
+        assert_eq!(alert.verdict, "SILENT_CLIENT_DOWNGRADE");
+
+        // Second ingestion with same (cluster, container_image, sni) must NOT trigger duplicate alert
+        let r2 = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/v1/telemetry")
+                    .header("content-type", "application/json")
+                    .body(Body::from(serde_json::to_vec(&batch).unwrap()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(r2.status(), StatusCode::CREATED);
+        let r2_body = axum::body::to_bytes(r2.into_body(), 65536).await.unwrap();
+        let r2_json: IngestResponse = serde_json::from_slice(&r2_body).unwrap();
+        assert_eq!(r2_json.alerts_triggered, 0);
+
+        // Ingestion in a DIFFERENT cluster with same (container_image, sni) MUST trigger a new alert
+        let staging_batch = sample_batch("staging", Some("billing"), "api.openai.com");
+        let r3 = app
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/v1/telemetry")
+                    .header("content-type", "application/json")
+                    .body(Body::from(serde_json::to_vec(&staging_batch).unwrap()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(r3.status(), StatusCode::CREATED);
+        let r3_body = axum::body::to_bytes(r3.into_body(), 65536).await.unwrap();
+        let r3_json: IngestResponse = serde_json::from_slice(&r3_body).unwrap();
+        assert_eq!(r3_json.alerts_triggered, 1);
     }
 }

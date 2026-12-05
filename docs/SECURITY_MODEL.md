@@ -39,3 +39,13 @@
      - `PS256` / `RS256` require `jwk.kty == "RSA"`.
      - Symmetric `HS*` algorithms are **never** accepted when verifying against a public JWKS key.
 - **Public JWKS Sanitizer**: `exportPublicJwks()` / `export_public_jwks()` explicitly strips `"priv"`, `"d"`, `"p"`, `"q"`, `"dp"`, `"dq"`, `"qi"`, `"oth"`, `"k"` and rejects malformed keys before serialization.
+
+---
+
+## 5. Control Plane API Security & Signed CBOM Attestation (v0.2.0)
+
+- **Bearer API-Key Guard (`--api-key` / `PQTRACE_API_KEY`)**: Protects `POST /v1/telemetry`, `GET /v1/findings`, and `GET /v1/cbom` using constant-time token comparison while keeping `GET /healthz` and `GET /` (client-side dashboard UI) public.
+- **Cryptographically Signed CycloneDX 1.6 CBOMs (`--sign-cbom` / `pqtrace verify-cbom`)**:
+  - Canonicalizes the unsigned BOM JSON via recursive lexicographic key sorting, computes the SHA-256 canonical digest, and signs with **FIPS 204 `ML-DSA-65`** (`kty: "AKP"`) or **`ES384`** (`kty: "EC"`, `crv: "P-384"`).
+  - Offline verification (`pqtrace verify-cbom <cbom.json>`) enforces strict `algorithm` <-> `publicKey.kty` binding, checks SHA-256 digest equality in constant time, and rejects any tampering or algorithm-confusion downgrade.
+- **Least-Privilege Linux Attribution (`linux_attr`)**: Reads only `/proc/<pid>/cgroup`, `/proc/<pid>/maps`, `/proc/<pid>/exe`, and container runtime metadata (`docker` / `containerd` labels) to map network flows to container images and TLS library versions without reading application memory or TLS secrets.

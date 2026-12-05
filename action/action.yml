@@ -2,7 +2,7 @@ name: "pqtrace Runtime PQC Audit"
 description: "Download prebuilt pqtrace binary (with cargo build fallback), audit PCAPs/containers, emit CycloneDX 1.6 CBOM & SARIF, and fail CI on silent PQC downgrades."
 inputs:
   version:
-    description: "Release tag to download (e.g. v0.1.0), 'latest', or 'source' to build from source"
+    description: "Release tag to download (e.g. v0.2.0), 'latest', or 'source' to build from source"
     required: false
     default: "latest"
   repo:
@@ -25,6 +25,14 @@ inputs:
     description: "Optional pqtrace-server URL to ship telemetry (e.g. http://127.0.0.1:8080)"
     required: false
     default: ""
+  api-key:
+    description: "Optional Bearer API key for pqtrace-server (--api-key)"
+    required: false
+    default: ""
+  sign-cbom:
+    description: "Sign CycloneDX 1.6 CBOM output with ML-DSA-65 (--sign-cbom)"
+    required: false
+    default: "false"
   fail-on-downgrade:
     description: "Fail action if SILENT_CLIENT_DOWNGRADE is detected"
     required: false
@@ -75,12 +83,20 @@ runs:
         if [ -n "${{ inputs.endpoint }}" ]; then
           EP_FLAG="--endpoint ${{ inputs.endpoint }}"
         fi
+        KEY_FLAG=""
+        if [ -n "${{ inputs.api-key }}" ]; then
+          KEY_FLAG="--api-key ${{ inputs.api-key }}"
+        fi
+        SIGN_FLAG=""
+        if [ "${{ inputs.sign-cbom }}" = "true" ]; then
+          SIGN_FLAG="--sign-cbom"
+        fi
         if [ "${{ inputs.pcap }}" = "demo" ]; then
-          "$BIN" demo --format "${{ inputs.format }}" --out "${{ inputs.out }}" $EP_FLAG
+          "$BIN" demo --format "${{ inputs.format }}" --out "${{ inputs.out }}" $SIGN_FLAG $EP_FLAG $KEY_FLAG
         else
           FLAG=""
           if [ "${{ inputs.fail-on-downgrade }}" = "true" ]; then
             FLAG="--fail-on-downgrade"
           fi
-          "$BIN" scan-pcap "${{ inputs.pcap }}" --format "${{ inputs.format }}" --out "${{ inputs.out }}" $FLAG $EP_FLAG
+          "$BIN" scan-pcap "${{ inputs.pcap }}" --format "${{ inputs.format }}" --out "${{ inputs.out }}" $FLAG $SIGN_FLAG $EP_FLAG $KEY_FLAG
         fi

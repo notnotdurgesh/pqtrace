@@ -1,13 +1,13 @@
 [package]
 name = "pqtrace-ebpf"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 license = "Apache-2.0 OR MIT"
 description = "Linux Aya eBPF TC classifier and SSL_write uprobe using ctx.load_bytes into PerCpuArray for nonlinear sk_buff safety."
 
 [dependencies]
 aya-ebpf = "0.1"
-pqtrace-ebpf-common = { version = "0.1.0", path = "../pqtrace-ebpf-common" }
+pqtrace-ebpf-common = { version = "0.2.0", path = "../pqtrace-ebpf-common" }
 
 [[bin]]
 name = "pqtrace-ebpf"

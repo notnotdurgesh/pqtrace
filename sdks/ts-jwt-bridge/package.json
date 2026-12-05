@@ -1,6 +1,6 @@
 {
   "name": "@pqtrace/jwt-bridge",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Drop-in dual-signing RFC 9964 (ML-DSA-65 + ES384) JWT bridge with overlapping JWKS rotation, strict alg-confusion shield, and private-key sanitizer.",
   "type": "module",
   "main": "./dist/index.js",

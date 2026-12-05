@@ -86,6 +86,10 @@ mod tests {
             container_image: Some("node:20-slim".into()),
             runtime_lib: Some("openssl-3.0.13".into()),
             remediation: Some("Upgrade to node:22.20-slim".into()),
+            cluster: None,
+            namespace: None,
+            pod_name: None,
+            container_id: None,
         }];
         let auths = vec![AuthFinding {
             protocol: "http/2".into(),
@@ -96,6 +100,8 @@ mod tests {
             posture: AuthPosture::SafeSymmetric,
             suppressed_safe: true,
             note: "suppressed".into(),
+            cluster: None,
+            namespace: None,
         }];
 
         let cbom = build_cyclonedx_cbom(&sessions, &auths);

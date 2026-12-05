@@ -1,13 +1,17 @@
 clusterName: production
+namespace: ""
 
 agent:
   enabled: true
   image:
-    repository: ghcr.io/notnotdurgesh/pqtrace
-    tag: "0.1.0"
+    repository: ghcr.io/notnotdurgesh/pqtrace-agent
+    tag: "0.2.0"
     pullPolicy: IfNotPresent
   iface: eth0
-  ebpfObjectPath: /opt/pqtrace/pqtrace-ebpf
+  # Leave empty to use the eBPF ELF embedded inside pqtrace-agent (`embed-ebpf` feature).
+  ebpfObjectPath: ""
+  mountDockerSocket: false
+  mountContainerdSocket: false
   resources:
     requests:
       cpu: 50m
@@ -36,10 +40,18 @@ server:
   replicas: 1
   image:
     repository: ghcr.io/notnotdurgesh/pqtrace-server
-    tag: "0.1.0"
+    tag: "0.2.0"
     pullPolicy: IfNotPresent
   port: 8080
   dbPath: /data/pqtrace.db
+  # Optional PostgreSQL or SQLite connection URI (overrides dbPath when set, e.g. postgres://user:pass@host:5432/pqtrace)
+  databaseUrl: ""
+  # Optional Bearer API key protecting /v1/telemetry, /v1/findings, and /v1/cbom
+  apiKey: ""
+  # Optional existing Kubernetes Secret containing `api-key`
+  existingSecret: ""
+  # Optional Slack / generic JSON webhook URL alerted on new SilentClientDowngrade pairs
+  webhookUrl: ""
   service:
     type: ClusterIP
     port: 8080

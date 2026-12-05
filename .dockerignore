@@ -6,4 +6,5 @@ sdks/ts-jwt-bridge/dist/
 __pycache__/
 *.db
 *.pcap
+!crates/pqtrace-cli/fixtures/*.pcap
 bench/results/

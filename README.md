@@ -66,7 +66,7 @@ cargo run -p pqtrace-cli -- docker-audit node:20-slim node:22.20-slim --target a
 cargo run -p pqtrace-cli -- docker-audit --matrix bench/matrix.toml --report-md bench/results/leaderboard.md --report-json bench/results/leaderboard.json
 ```
 
-### 4. Auto-Fix Dockerfiles & AWS Terraform TLS Policies (`fix-repo`)
+### 4. Auto-Fix Dockerfiles, Terraform & Open Remediation PRs (`fix-repo`)
 
 ```bash
 # Preview unified diff and generate a PR summary without modifying files
@@ -74,21 +74,32 @@ cargo run -p pqtrace-cli -- fix-repo . --diff --pr-body pr-summary.md
 
 # Apply base-image and Terraform TLS policy upgrades in-place
 cargo run -p pqtrace-cli -- fix-repo . --apply
+
+# Apply fixes on branch pqtrace/pqc-remediation-<ts>, commit, push, and open a GitHub PR
+cargo run -p pqtrace-cli -- fix-repo . --create-pr
 ```
 
-### 5. Launch the Control Plane Dashboard & Ship CLI Telemetry (`server`)
+### 5. Launch the Enterprise Control Plane Dashboard & Ship CLI Telemetry (`server`)
 
 ```bash
-cargo run -p pqtrace-cli -- server --port 8080 --db pqtrace.db
+# SQLite (default) with optional Bearer API key and Slack/JSON downgrade webhook:
+cargo run -p pqtrace-cli -- server --port 8080 --db pqtrace.db --api-key my-secret --webhook-url https://hooks.slack.com/services/...
+
+# Or PostgreSQL for multi-replica deployments:
+cargo run -p pqtrace-cli -- server --port 8080 --db postgres://pqtrace:pass@db.internal:5432/pqtrace
+
 # Open http://127.0.0.1:8080/ in your browser, then ship findings from any command:
-cargo run -p pqtrace-cli -- demo --endpoint http://127.0.0.1:8080
-cargo run -p pqtrace-cli -- probe api.openai.com:443 --endpoint http://127.0.0.1:8080
+cargo run -p pqtrace-cli -- demo --endpoint http://127.0.0.1:8080 --api-key my-secret --cluster prod --namespace payments
+cargo run -p pqtrace-cli -- probe api.openai.com:443 --endpoint http://127.0.0.1:8080 --api-key my-secret
 ```
 
-### 6. Scan Packet Captures & Emit CycloneDX 1.6 CBOM / SARIF
+### 6. Scan Packet Captures & Emit Signed CycloneDX 1.6 CBOMs / SARIF
 
 ```bash
-cargo run -p pqtrace-cli -- scan-pcap capture.pcapng --format cyclonedx --out cbom.json
+cargo run -p pqtrace-cli -- scan-pcap capture.pcapng --format cyclonedx --sign-cbom --out cbom.json
+# Or sign with an existing P-384 PEM or RFC 9964 AKP JWK key:
+cargo run -p pqtrace-cli -- scan-pcap capture.pcapng --format cyclonedx --sign-cbom --sign-key signing.jwk.json --out cbom.json
+cargo run -p pqtrace-cli -- verify-cbom cbom.json
 cargo run -p pqtrace-cli -- scan-pcap capture.pcapng --format sarif --out pqtrace.sarif --fail-on-downgrade
 ```
 
@@ -272,7 +283,7 @@ helm install pqtrace ./charts/pqtrace-agent --namespace pqtrace-system --create-
 ### GitHub Action (`action/action.yml`)
 
 ```yaml
-- uses: notnotdurgesh/pqtrace/action@v0.1.0
+- uses: notnotdurgesh/pqtrace/action@v0.2.0
   with:
     pcap: demo
     format: sarif
@@ -296,13 +307,14 @@ See [SECURITY.md](SECURITY.md) and [docs/SECURITY_MODEL.md](docs/SECURITY_MODEL.
 
 | Command | Key Options & Defaults |
 |---|---|
-| `pqtrace demo` | `--format <table\|json\|cyclonedx\|sarif\|prom>` (`table`), `--out <PATH>`, `--endpoint <URL>` (`PQTRACE_ENDPOINT`), `--cluster` (`demo-cluster`), `--node-name` (`pqtrace-demo`) |
-| `pqtrace probe <TARGETS>...` | `--timeout-ms` (`5000`), `--probe-private`, `--format <table\|json\|cyclonedx\|sarif\|prom>` (`table`), `--endpoint <URL>` (`PQTRACE_ENDPOINT`), `--cluster` (`local`), `--node-name` (`pqtrace-probe`) |
-| `pqtrace scan-pcap <FILE>` | `--format` (`table`), `--out <PATH>`, `--no-active-probe`, `--probe-private`, `--fail-on-downgrade`, `--endpoint <URL>` (`PQTRACE_ENDPOINT`), `--cluster` (`local`), `--node-name` (`pqtrace-pcap`) |
-| `pqtrace docker-audit [IMAGES]...` | `--target` (`api.openai.com:443`), `--capture-image` (`alpine:3.20`), `--matrix <TOML>`, `--report-md <PATH>`, `--report-json <PATH>`, `--format` (`table`), `--fail-on-downgrade`, `--endpoint <URL>` (`PQTRACE_ENDPOINT`), `--cluster` (`docker-audit`), `--node-name` (`docker-desktop`) |
-| `pqtrace fix-repo [PATH]` | `[PATH]` (`.`), `--apply`, `--diff`, `--pr-body <PATH>`, `--format` (`table`) |
-| `pqtrace server` | `--host` (`127.0.0.1`), `--port` (`8080`), `--db` (`pqtrace.db`) |
-| `pqtrace scan` | `--ebpf-obj <PATH>` (`PQTRACE_EBPF_OBJ`), `--iface` (`eth0`) — Linux host kernel Aya eBPF |
+| `pqtrace demo` | `--format <table\|json\|cyclonedx\|sarif\|prom>` (`table`), `--out <PATH>`, `--sign-cbom`, `--sign-alg <ml-dsa-65\|es384>`, `--sign-key <PATH>` (`PQTRACE_SIGN_KEY`), `--endpoint <URL>` (`PQTRACE_ENDPOINT`), `--api-key <KEY>` (`PQTRACE_API_KEY`), `--cluster` (`demo-cluster`, `PQTRACE_CLUSTER`), `--namespace` (`PQTRACE_NAMESPACE`), `--node-name` (`pqtrace-demo`, `PQTRACE_NODE_NAME`) |
+| `pqtrace probe <TARGETS>...` | `--timeout-ms` (`5000`), `--probe-private`, `--format <table\|json\|cyclonedx\|sarif\|prom>` (`table`), `--endpoint <URL>` (`PQTRACE_ENDPOINT`), `--api-key <KEY>` (`PQTRACE_API_KEY`), `--cluster` (`local`, `PQTRACE_CLUSTER`), `--namespace` (`PQTRACE_NAMESPACE`), `--node-name` (`pqtrace-probe`, `PQTRACE_NODE_NAME`) |
+| `pqtrace scan-pcap <FILE>` | `--format` (`table`), `--out <PATH>`, `--sign-cbom`, `--sign-alg <ml-dsa-65\|es384>`, `--sign-key <PATH>` (`PQTRACE_SIGN_KEY`), `--no-active-probe`, `--probe-private`, `--fail-on-downgrade`, `--endpoint <URL>` (`PQTRACE_ENDPOINT`), `--api-key <KEY>` (`PQTRACE_API_KEY`), `--cluster` (`local`, `PQTRACE_CLUSTER`), `--namespace` (`PQTRACE_NAMESPACE`), `--node-name` (`pqtrace-pcap`, `PQTRACE_NODE_NAME`) |
+| `pqtrace docker-audit [IMAGES]...` | `--target` (`api.openai.com:443`), `--capture-image` (`alpine:3.20`), `--matrix <TOML>`, `--report-md <PATH>`, `--report-json <PATH>`, `--format` (`table`), `--out <PATH>`, `--sign-cbom`, `--sign-alg <ml-dsa-65\|es384>`, `--sign-key <PATH>` (`PQTRACE_SIGN_KEY`), `--fail-on-downgrade`, `--endpoint <URL>` (`PQTRACE_ENDPOINT`), `--api-key <KEY>` (`PQTRACE_API_KEY`), `--cluster` (`docker-audit`, `PQTRACE_CLUSTER`), `--namespace` (`PQTRACE_NAMESPACE`), `--node-name` (`docker-desktop`, `PQTRACE_NODE_NAME`) |
+| `pqtrace fix-repo [PATH]` | `[PATH]` (`.`), `--apply`, `--diff`, `--pr-body <PATH>`, `--create-pr`, `--repo <OWNER/REPO>`, `--base-branch <BRANCH>`, `--github-token <TOKEN>` (`GITHUB_TOKEN`), `--format` (`table`) |
+| `pqtrace server` | `--host` (`127.0.0.1`), `--port` (`8080`), `--db` (`pqtrace.db` / `sqlite://...` / `postgres://...`, `PQTRACE_DB`), `--api-key` (`PQTRACE_API_KEY`), `--webhook-url` (`PQTRACE_WEBHOOK_URL`) |
+| `pqtrace scan` | `--ebpf-obj <PATH>` (`PQTRACE_EBPF_OBJ`; optional with `embed-ebpf`), `--iface` (`eth0`), `--endpoint`, `--api-key`, `--cluster`, `--namespace`, `--node-name`, `--format` (`cyclonedx`), `--out`, `--sign-cbom`, `--sign-alg`, `--sign-key`, `--duration-secs` — Linux host kernel Aya eBPF + live `/proc` attribution |
+| `pqtrace verify-cbom <FILE>` | `--json` — offline cryptographic verification (`ML-DSA-65` / `ES384` + SHA-256 canonical digest; exits `0` on valid, `1` on tampered/unsigned) |
 
 ---
 

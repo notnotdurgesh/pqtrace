@@ -46,7 +46,13 @@ pub fn suggest_remediation(fp: &RuntimeFingerprint) -> String {
     }
 
     if let Some(ossl) = fp.openssl_version.as_deref() {
-        if ossl.starts_with("3.0") || ossl.starts_with("3.1") || ossl.starts_with("1.") {
+        if ossl.starts_with("3.0")
+            || ossl.starts_with("3.1")
+            || ossl.starts_with("3.2")
+            || ossl.starts_with("3.3")
+            || ossl.starts_with("3.4")
+            || ossl.starts_with("1.")
+        {
             return format!(
                 "Upgrade linked OpenSSL ({ossl}) to OpenSSL 3.5+ or BoringSSL/AWS-LC to advertise X25519MLKEM768 (0x11EC)."
             );

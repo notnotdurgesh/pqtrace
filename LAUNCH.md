@@ -39,8 +39,8 @@ We audited 693 container × API pairs (33 official Docker Hub base images × 21 
 What's in the repo:
 1. Pure-Rust wire parser + sequence-aware TCP reassembler (X25519MLKEM768 ClientHello bloat spans >1,460B MSS across 2+ TCP segments) + ECH outer SNI detection + HTTP/1.1 & HTTP/2 HPACK JWT alg inspection (decodes only header segment 0, zero PII).
 2. Zero-C-dep RFC 10024 wire prober (`pqtrace probe`) + cross-platform `pqtrace docker-audit` (works on Windows/macOS/Linux via capture sidecar).
-3. `pqtrace fix-repo` to rewrite downgrading Dockerfiles & legacy AWS ALB/CloudFront Terraform policies, plus CycloneDX 1.6 CBOM & SARIF v2.1.0 output.
-4. Linux Aya eBPF DaemonSet (`charts/pqtrace-agent`) + Axum/SQLite Control Plane (`pqtrace server`) + drop-in TypeScript & Python RFC 9964 (`kty: "AKP"`, ML-DSA-65 + ES384) JWT bridge SDKs.
+3. `pqtrace fix-repo` to rewrite downgrading Dockerfiles & legacy AWS ALB/CloudFront Terraform policies (plus `--create-pr`), plus signed CycloneDX 1.6 CBOM (`--sign-cbom` / `pqtrace verify-cbom`) & SARIF v2.1.0 output.
+4. Multi-arch Linux Aya eBPF DaemonSet (`charts/pqtrace-agent`, `ghcr.io/notnotdurgesh/pqtrace-agent`) + Axum/SQLite/PostgreSQL Control Plane (`pqtrace server`, `ghcr.io/notnotdurgesh/pqtrace-server`) + drop-in TypeScript & Python RFC 9964 (`kty: "AKP"`, ML-DSA-65 + ES384) JWT bridge SDKs.
 
 Try the zero-setup offline demo in 5 seconds:
   cargo run -p pqtrace-cli -- demo

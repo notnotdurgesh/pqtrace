@@ -21,7 +21,7 @@ flowchart TB
 
     subgraph L3["Layer 3: Attribution & Active Probe"]
         PROBE["pqtrace-probe (Pure-Rust RFC 10024 Prober + 24h Cache)"]
-        ATTR["PID / cgroup_id / /proc/<pid>/maps / Image Resolver"]
+        ATTR["PID / cgroup_id / /proc/&lt;pid&gt;/maps / ELF &amp; Container Resolver (linux_attr)"]
         REM["Base-Image & Runtime Remediation Engine"]
     end
 
@@ -30,9 +30,9 @@ flowchart TB
     end
 
     subgraph L5["Layer 5: Outputs & Enterprise Control Plane"]
-        CLI["Terminal Table / JSON / CI Exit Gate"]
-        CBOM["CycloneDX 1.6 CBOM + SARIF v2.1.0 + Prometheus"]
-        SRV["pqtrace-server (Axum + SQLite Collector)"]
+        CLI["Terminal Table / JSON / CI Exit Gate / verify-cbom"]
+        CBOM["Signed CycloneDX 1.6 CBOM (ML-DSA-65 / ES384) + SARIF v2.1.0 + Prometheus"]
+        SRV["pqtrace-server (Axum + SQLite/PostgreSQL + Bearer Auth + Webhooks)"]
     end
 
     L1 --> REASM --> TLS --> SCORE
@@ -67,39 +67,44 @@ flowchart TB
   - `uprobe` on `SSL_write` / `SSL_read` capturing only the first 512 bytes of HTTP headers alongside `bpf_get_current_cgroup_id()` and `bpf_get_current_pid_tgid()`.
 
 ### `crates/pqtrace-cbom`
-- **CycloneDX 1.6 CBOM** (`bom-1.6.schema.json`) emitting `cryptographic-asset` components (`algorithm`, `protocol`, `related-crypto-material`) and dependency graphs.
+- **CycloneDX 1.6 CBOM** (`bom-1.6.schema.json`) emitting `cryptographic-asset` components (`algorithm`, `protocol`, `related-crypto-material`) and dependency graphs, including `pqtrace:cluster`, `pqtrace:namespace`, `pqtrace:pod_name`, `pqtrace:container_id`, and `pqtrace:runtime_lib` properties.
+- **Cryptographic CBOM Attestation (`signing.rs`)**: `--sign-cbom` (plus optional `--sign-key <pem_or_jwk_path>`, defaulting to `ML-DSA-65` FIPS 204 AKP or `ES384` P-384 ECDSA JWK + RFC 8785 canonical SHA-256 BOM digest) verifiable offline via `pqtrace verify-cbom <cbom.json>` (exits `0` on valid, `1` on tampered/unsigned).
 - **SARIF v2.1.0** rule mapper (`PQTRACE-001`..`PQTRACE-006`).
 - **Prometheus** text exporter.
 
-### `crates/pqtrace-server` (Control Plane Ingestion Stub)
-Axum + SQLite (`rusqlite` bundled) collector implementing fleet aggregation:
+### `crates/pqtrace-server` (Enterprise Control Plane Collector)
+Axum collector implementing fleet aggregation over a dual `TelemetryStore` trait supporting **SQLite** (`sqlite://...` / `pqtrace.db` via `rusqlite` bundled) and **PostgreSQL** (`postgres://...` via `sqlx`) for multi-replica deployments:
 
 #### HTTP Endpoints
-| Method | Path | Purpose |
-|---|---|---|
-| `GET` | `/` | Zero-CDN embedded single-page Control Plane Dashboard (NSA PP-26-4956 breakdown, silent downgrades by image, `NamedGroup` distribution, 1-click CBOM download) |
-| `GET` | `/healthz` | Liveness & DB readiness probe |
-| `POST` | `/v1/telemetry` | Ingest `TelemetryBatch` (node/cluster ID, container metadata, TLS findings, auth header classifications; zero PII); targeted by CLI `--endpoint` / `PQTRACE_ENDPOINT` |
-| `GET` | `/v1/findings` | Query aggregated silent downgrades & NSA Priority #1 exposures (filterable by `cluster`, `verdict`) |
-| `GET` | `/v1/cbom` | Aggregate all stored fleet findings into a unified CycloneDX 1.6 CBOM JSON document |
+| Method | Path | Auth | Purpose |
+|---|---|---|---|
+| `GET` | `/` | Public | Zero-CDN embedded single-page Control Plane Dashboard (Bearer token login, Cluster/Namespace/Verdict filters, NSA PP-26-4956 breakdown, silent downgrades by image, 1-click CBOM download) |
+| `GET` | `/healthz` | Public | Liveness, storage backend, and auth readiness probe |
+| `POST` | `/v1/telemetry` | Bearer (`--api-key`) | Ingest `TelemetryBatch` (`cluster`, `namespace`, node ID, container metadata, TLS findings, auth header classifications; zero PII) and dispatch deduplicated Slack/JSON webhooks (`--webhook-url`) on new `(cluster, container_image, sni)` `SilentClientDowngrade` tuples |
+| `GET` | `/v1/findings` | Bearer (`--api-key`) | Query aggregated silent downgrades & NSA Priority #1 exposures (filterable by `cluster`, `namespace`, `verdict`) |
+| `GET` | `/v1/cbom` | Bearer (`--api-key`) | Aggregate all stored fleet findings into a unified CycloneDX 1.6 CBOM JSON document |
 
-#### SQLite Schema
+#### Relational Schema (SQLite & PostgreSQL)
 ```sql
 CREATE TABLE IF NOT EXISTS telemetry_batches (
     id TEXT PRIMARY KEY,
     cluster TEXT NOT NULL,
+    namespace TEXT,
     node_name TEXT NOT NULL,
     received_at TEXT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS tls_findings (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    id INTEGER PRIMARY KEY AUTOINCREMENT, -- BIGSERIAL in PostgreSQL
     batch_id TEXT NOT NULL REFERENCES telemetry_batches(id),
     cluster TEXT NOT NULL,
+    namespace TEXT,
+    pod_name TEXT,
+    container_id TEXT,
     container_image TEXT,
     runtime_lib TEXT,
     sni TEXT NOT NULL,
-    ech_detected INTEGER NOT NULL DEFAULT 0,
+    ech_detected INTEGER NOT NULL DEFAULT 0, -- BOOLEAN in PostgreSQL
     negotiated_group_id INTEGER NOT NULL,
     negotiated_group_name TEXT NOT NULL,
     posture TEXT NOT NULL,
@@ -110,10 +115,12 @@ CREATE TABLE IF NOT EXISTS tls_findings (
 );
 
 CREATE TABLE IF NOT EXISTS auth_findings (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    id INTEGER PRIMARY KEY AUTOINCREMENT, -- BIGSERIAL in PostgreSQL
     batch_id TEXT NOT NULL REFERENCES telemetry_batches(id),
     cluster TEXT NOT NULL,
-    service TEXT NOT NULL,
+    namespace TEXT,
+    protocol TEXT NOT NULL,
+    host TEXT,
     kind TEXT NOT NULL,
     algorithm TEXT NOT NULL,
     posture TEXT NOT NULL,
@@ -122,12 +129,14 @@ CREATE TABLE IF NOT EXISTS auth_findings (
 );
 ```
 
-### `crates/pqtrace-cli` (CLI & Automated Remediation)
-- `demo`, `probe`, `scan-pcap`, `docker-audit` (`--matrix`, `--report-md`, `--report-json`), `server`, and `scan` (Linux Aya eBPF).
-- **`fix-repo`** (`src/fix_repo.rs`): Scans repositories for quantum-downgrading `Dockerfile*` base images (preserving `--platform=...` and multi-stage `AS <alias>`) and legacy Terraform (`aws_lb_listener` / `aws_cloudfront_distribution`) TLS policies, supporting `--diff`, `--apply`, `--pr-body <path>`, and `--format table|json`.
+### `crates/pqtrace-cli` (CLI, Linux Runtime Attribution & Automated Remediation)
+- `demo`, `probe`, `scan-pcap`, `docker-audit` (`--matrix`, `--report-md`, `--report-json`), `server`, `scan` (Linux Aya eBPF with optional `embed-ebpf` feature), and `verify-cbom`.
+- **`linux_attr.rs`**: Resolves live `(pid, cgroup_id)` events on Linux via `/proc/<pid>/cgroup` (cgroup v1/v2 `docker-`, `cri-containerd-`, `kubepods`), Docker/containerd runtime metadata, `/proc/<pid>/maps`, and ELF strings/buildinfo (`libssl.so*`, statically linked `node`, Python `_ssl`, Go `runtime.buildVersion` `go1.23` vs `go1.24+`), feeding directly into `remediation` and `pqtrace-cbom`.
+- **`fix-repo`** (`src/fix_repo.rs`): Scans repositories for quantum-downgrading `Dockerfile*` base images (preserving `--platform=...` and multi-stage `AS <alias>`) and legacy Terraform (`aws_lb_listener` / `aws_cloudfront_distribution`) TLS policies, supporting `--diff`, `--apply`, `--pr-body <path>`, `--create-pr` (creates branch `pqtrace/pqc-remediation-<ts>`, commits, pushes, and opens a GitHub PR with Before/After CycloneDX 1.6 risk reduction), and `--format table|json`.
 
-### `charts/pqtrace-agent` (Kubernetes Deployment)
-- Helm chart deploying `pqtrace scan` as a Linux `DaemonSet` with minimal capabilities (`BPF`, `NET_ADMIN`, `PERFMON`, read-only `/sys/fs/bpf` & `/sys/kernel/debug`) streaming telemetry to `pqtrace-server`.
+### `charts/pqtrace-agent` & Multi-Arch Containers (`Dockerfile.agent`, `Dockerfile.server`)
+- Multi-arch (`linux/amd64`, `linux/arm64`) images published to `ghcr.io/notnotdurgesh/pqtrace-agent` (self-contained `embed-ebpf` binary, zero `--ebpf-obj` flags needed) and `ghcr.io/notnotdurgesh/pqtrace-server`.
+- Helm chart deploying `pqtrace-agent` as a Linux `DaemonSet` with minimal capabilities (`BPF`, `NET_ADMIN`, `PERFMON`, read-only `/sys/fs/bpf` & `/sys/kernel/debug`) streaming telemetry to `pqtrace-server`.
 
 ### `site/` (Public PQC Leaderboard Microsite)
 - Zero-dependency static site (`site/index.html`, `site/data.js`, `site/leaderboard.json`) generated directly from `bench/results/full_leaderboard.json`, compatible with both HTTP hosting and direct `file://` inspection.

@@ -26,10 +26,28 @@ spec:
           image: "{{ .Values.server.image.repository }}:{{ .Values.server.image.tag }}"
           imagePullPolicy: {{ .Values.server.image.pullPolicy }}
           args:
-            - --listen
-            - "0.0.0.0:{{ .Values.server.port }}"
+            - server
+            - --host
+            - "0.0.0.0"
+            - --port
+            - {{ .Values.server.port | quote }}
             - --db
-            - {{ .Values.server.dbPath | quote }}
+            - {{ default .Values.server.dbPath .Values.server.databaseUrl | quote }}
+          env:
+            {{- if .Values.server.existingSecret }}
+            - name: PQTRACE_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.server.existingSecret | quote }}
+                  key: api-key
+            {{- else if .Values.server.apiKey }}
+            - name: PQTRACE_API_KEY
+              value: {{ .Values.server.apiKey | quote }}
+            {{- end }}
+            {{- if .Values.server.webhookUrl }}
+            - name: PQTRACE_WEBHOOK_URL
+              value: {{ .Values.server.webhookUrl | quote }}
+            {{- end }}
           ports:
             - name: http
               containerPort: {{ .Values.server.port }}

@@ -39,17 +39,31 @@ spec:
             - scan
             - --iface
             - {{ .Values.agent.iface | quote }}
+            {{- if .Values.agent.ebpfObjectPath }}
             - --ebpf-obj
             - {{ .Values.agent.ebpfObjectPath | quote }}
+            {{- end }}
           env:
             - name: PQTRACE_ENDPOINT
               value: "http://{{ include "pqtrace-agent.fullname" . }}-server:{{ .Values.server.service.port }}"
             - name: PQTRACE_CLUSTER
               value: {{ .Values.clusterName | quote }}
+            - name: PQTRACE_NAMESPACE
+              value: {{ default .Release.Namespace .Values.namespace | quote }}
             - name: PQTRACE_NODE_NAME
               valueFrom:
                 fieldRef:
                   fieldPath: spec.nodeName
+            {{- if .Values.server.existingSecret }}
+            - name: PQTRACE_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.server.existingSecret | quote }}
+                  key: api-key
+            {{- else if .Values.server.apiKey }}
+            - name: PQTRACE_API_KEY
+              value: {{ .Values.server.apiKey | quote }}
+            {{- end }}
           securityContext:
             {{- toYaml .Values.agent.securityContext | nindent 12 }}
           resources:
@@ -64,6 +78,16 @@ spec:
             - name: proc-host
               mountPath: /proc
               readOnly: true
+            {{- if .Values.agent.mountDockerSocket }}
+            - name: docker-sock
+              mountPath: /var/run/docker.sock
+              readOnly: true
+            {{- end }}
+            {{- if .Values.agent.mountContainerdSocket }}
+            - name: containerd-run
+              mountPath: /run/containerd
+              readOnly: true
+            {{- end }}
       volumes:
         - name: sys-fs-bpf
           hostPath:
@@ -77,4 +101,16 @@ spec:
           hostPath:
             path: /proc
             type: Directory
+        {{- if .Values.agent.mountDockerSocket }}
+        - name: docker-sock
+          hostPath:
+            path: /var/run/docker.sock
+            type: Socket
+        {{- end }}
+        {{- if .Values.agent.mountContainerdSocket }}
+        - name: containerd-run
+          hostPath:
+            path: /run/containerd
+            type: Directory
+        {{- end }}
 {{- end }}

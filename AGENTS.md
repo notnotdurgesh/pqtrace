@@ -10,26 +10,32 @@ Every AI coding agent and human contributor working in this repository **MUST** 
 
 ```text
 .
-├── Cargo.toml                     # Workspace root (Apache-2.0 OR MIT)
+├── Cargo.toml                     # Workspace root v0.2.0 (Apache-2.0 OR MIT)
+├── Dockerfile.agent               # Multi-arch (amd64/arm64) eBPF agent image (`embed-ebpf`)
+├── Dockerfile.server              # Multi-arch (amd64/arm64) Control Plane server image
 ├── AGENTS.md                      # This file (future-agent operating rules)
 ├── ARCHITECTURE.md                # End-to-end 5-layer architecture & Control Plane schema
 ├── README.md                      # User quickstart, CLI reference, benchmarks
+├── .github/workflows/
+│   ├── ci.yml                     # Rust, TS SDK, Python SDK CI
+│   ├── containers.yml             # Multi-arch Buildx + QEMU GHCR container builds
+│   └── release.yml                # Cross-platform binary releases
 ├── docs/
 │   ├── PROTOCOL_SPEC.md           # TLS 1.2/1.3, ECH, TCP reassembly, HTTP/1.1 & h2, RFC 9964
-│   ├── CBOM_SPEC.md               # CycloneDX 1.6 cryptoProperties, SARIF v2.1.0, Prometheus
-│   ├── SECURITY_MODEL.md          # Zero-PII guarantees, probe SSRF guardrails, JWT alg shield
+│   ├── CBOM_SPEC.md               # CycloneDX 1.6 cryptoProperties, signed CBOMs, SARIF v2.1.0, Prometheus
+│   ├── SECURITY_MODEL.md          # Zero-PII guarantees, probe SSRF guardrails, CBOM signing, API auth, JWT shield
 │   ├── AUDIT_NOTES.md             # Engineering audit findings & mitigations
-│   └── ROADMAP.md                 # 4-week OSS + Enterprise execution plan
+│   └── ROADMAP.md                 # OSS + Enterprise execution plan
 ├── crates/
 │   ├── pqtrace-core/              # Pure-Rust wire parser, TCP reassembler, HTTP/h2 auth, PCAP, remediation
 │   ├── pqtrace-probe/             # Zero-C-dep RFC 10024 wire prober (+ optional `full-tls` rustls-aws-lc-rs)
-│   ├── pqtrace-cbom/              # CycloneDX 1.6 CBOM, SARIF v2.1.0, Prometheus exporter
+│   ├── pqtrace-cbom/              # CycloneDX 1.6 CBOM (with ML-DSA-65 / ES384 signing & verification), SARIF v2.1.0, Prometheus
 │   ├── pqtrace-ebpf-common/       # #![no_std] #[repr(C)] ABI structs shared with Linux Aya eBPF
 │   ├── pqtrace-ebpf/              # Linux Aya eBPF TC/socket + SSL_write uprobe (uses ctx.load_bytes)
-│   ├── pqtrace-server/            # Axum + SQLite Control Plane collector (POST /v1/telemetry, GET /v1/cbom)
-│   └── pqtrace-cli/               # `pqtrace` binary (`demo`, `probe`, `scan-pcap`, `docker-audit`, `fix-repo`, `server`, `scan`)
+│   ├── pqtrace-server/            # Axum + SQLite/PostgreSQL Control Plane collector, Bearer auth, webhooks & dashboard
+│   └── pqtrace-cli/               # `pqtrace` binary (`demo`, `probe`, `scan-pcap`, `docker-audit`, `fix-repo`, `server`, `scan`, `verify-cbom`)
 ├── charts/
-│   └── pqtrace-agent/             # Production Kubernetes Helm chart (Aya eBPF DaemonSet + pqtrace-server)
+│   └── pqtrace-agent/             # Production Kubernetes Helm chart (self-contained Aya eBPF DaemonSet + pqtrace-server)
 ├── sdks/
 │   ├── ts-jwt-bridge/             # @pqtrace/jwt-bridge (TypeScript, @noble/post-quantum, RFC 9964 AKP)
 │   └── py-pqtrace-jwt/            # pqtrace-jwt (Python, cryptography.mldsa, RFC 9964 AKP)
@@ -78,8 +84,10 @@ Future agents modifying or extending code **MUST NOT** regress any of the follow
    - Synthetic `.pcap` fixtures are embedded via `include_bytes!` so `pqtrace demo` runs 100% offline with zero privileges or external dependencies.
 
 8. **Control Plane Collector, Web Dashboard & CLI Telemetry (`crates/pqtrace-server`, `pqtrace-cli`)**
-   - Axum + SQLite (`rusqlite` bundled) collector exposing `GET /` (zero-CDN single-page HTML/JS dashboard), `POST /v1/telemetry`, `GET /v1/cbom`, `GET /v1/findings`, and `GET /healthz`.
-   - Startable directly via `pqtrace server --port 8080`. All CLI scan commands (`demo`, `probe`, `scan-pcap`, `docker-audit`) accept `--endpoint <url>` / `PQTRACE_ENDPOINT` to ship findings to `POST /v1/telemetry`.
+   - Axum collector supporting both SQLite (`sqlite://...` / `pqtrace.db` via `rusqlite` bundled) and PostgreSQL (`postgres://...` via `sqlx` `TelemetryStore` trait) exposing `GET /` (zero-CDN single-page HTML/JS dashboard with Cluster/Namespace/Verdict filters and API-key login), `POST /v1/telemetry`, `GET /v1/cbom`, `GET /v1/findings`, and `GET /healthz`.
+   - Supports optional Bearer API-key authentication (`--api-key` / `PQTRACE_API_KEY`) protecting `/v1/*` routes while keeping `/healthz` public, and Slack/JSON webhook alerting (`--webhook-url` / `PQTRACE_WEBHOOK_URL`) deduplicated per `(cluster, container_image, sni)` `SilentClientDowngrade` tuple.
+   - Startable directly via `pqtrace server --port 8080`. All CLI scan commands (`demo`, `probe`, `scan-pcap`, `docker-audit`, `scan`) accept `--endpoint <url>` / `PQTRACE_ENDPOINT`, `--api-key` / `PQTRACE_API_KEY`, `--cluster` / `PQTRACE_CLUSTER`, and `--namespace` / `PQTRACE_NAMESPACE`.
+   - `pqtrace-cli` supports `--features embed-ebpf` to embed the compiled `pqtrace-ebpf` ELF via `include_bytes!` for zero-flag container deployments while keeping Windows/macOS builds zero-dependency.
 
 ---
 
